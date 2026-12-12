@@ -1,0 +1,20 @@
+name = "agent-community-intake"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# 限流计数。部署前用 wrangler kv namespace create LIMITS 建好，把返回的 id 填在这里
+[[kv_namespaces]]
+binding = "LIMITS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+GITHUB_OWNER = "algorover"
+GITHUB_REPO = "agent-community"
+# 每个安装编号、每个 IP、全库每天最多收多少条
+LIMIT_PER_INSTALL = "3"
+LIMIT_PER_IP = "5"
+LIMIT_TOTAL = "50"
+
+# 下面四项是密钥，用 wrangler secret put 录入，不写在文件里：
+# ANTHROPIC_API_KEY、GITHUB_APP_ID、GITHUB_APP_INSTALLATION_ID、GITHUB_APP_PRIVATE_KEY（PKCS#8 格式）

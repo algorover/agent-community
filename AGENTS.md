@@ -27,5 +27,9 @@ Only maintainers write to this repository. Pull requests from outside are not ac
 - An entry never contains keys, passwords, tokens, account numbers, balances or positions.
 - Run `sh kb check` before committing. Run the tests with
   `.venv/bin/python -m unittest discover -s tests`.
+- User reports arrive through the intake function in `worker/`, which reviews them and
+  commits the ones that pass. Its body rules must stay the same as `tools/community.py`:
+  add a case to `schema/vectors.json` whenever a rule changes, and run `npm test` in
+  `worker/`.
 - `sh kb build` writes the site into `_site/`: `index.json`, `llms.txt`, one page per
   entry and a sitemap. GitHub Actions builds and publishes it on every push to `main`.

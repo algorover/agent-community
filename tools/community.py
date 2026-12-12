@@ -24,6 +24,8 @@ NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 IDENTIFIER = re.compile(r"[A-Za-z0-9_.=:\-]+")
 URL = re.compile(r"https?://[^\s<>)\]\"']+")
 TAG = re.compile(r"<[A-Za-z/!]")
+# 解析器不把这类地址当链接，会原样留在文字里，这里单独拒收
+SCHEME = re.compile(r"\b(?:javascript|data|vbscript|file):", re.IGNORECASE)
 SITE = "_site"
 SUMMARY_LENGTH = 300
 
@@ -53,7 +55,7 @@ def body_problems(tokens):
         elif token.type == "link_open":
             problems.append(link_problem(token.attrGet("href")))
         elif token.type == "text":
-            problems += [link_problem(url) for url in URL.findall(token.content)]
+            problems += [link_problem(url) for url in URL.findall(token.content) + SCHEME.findall(token.content)]
             if TAG.search(token.content):
                 problems.append("HTML tags are not allowed")
     return [p for p in problems if p]
@@ -189,7 +191,8 @@ def build(root):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / record["path"], target)
         target.with_suffix(".html").write_text(entry_page(entry, record), encoding="utf-8")
-    index = {"name": site["name"], "notice": site["notice"], "actions": SPEC["actions"], "entries": entries}
+    # submit_url 为空表示还没开放投稿；云函数部署后把地址填进 schema/entries.json
+    index = {"name": site["name"], "notice": site["notice"], "submit_url": site["submit_url"], "actions": SPEC["actions"], "entries": entries}
     (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (out / "llms.txt").write_text(llms_text(entries), encoding="utf-8")
     listing = "".join(f"<li><a href=\"{html.escape(entry['page'])}\">{html.escape(entry['title'])}</a></li>" for entry in entries)

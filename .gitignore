@@ -3,3 +3,5 @@ _site/
 .work/
 __pycache__/
 .DS_Store
+node_modules/
+.wrangler/

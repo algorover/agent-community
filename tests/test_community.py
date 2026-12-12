@@ -138,6 +138,26 @@ class EntryTest(unittest.TestCase):
         self.assertFalse((self.root / "_site").exists())
 
 
+class SharedRulesTest(EntryTest):
+    # 这批样例云函数那边（worker/test/rules.test.js）也要通过，两边的规则才算一致
+    def test_shared_vectors(self):
+        vectors = json.loads((ROOT / "schema/vectors.json").read_text(encoding="utf-8"))
+        for vector in vectors:
+            with self.subTest(vector["name"]):
+                body = f"\n## Symptom\n\n{vector['body']}\n\n## Cause\n\nA cause.\n\n## Fix\n\nA fix.\n"
+                problems = self.problems(FIELDS + body)
+                if vector["problem"] is None:
+                    self.assertEqual(problems, [])
+                else:
+                    self.assertTrue(any(vector["problem"] in p for p in problems), problems)
+
+    def test_entry_composed_by_the_intake_is_valid(self):
+        fixtures = ROOT / "tests" / "fixtures"
+        for path in sorted((fixtures / "issues").glob("*.md")):
+            with self.subTest(path.name):
+                self.assertEqual(community.read(fixtures, path.relative_to(fixtures))["problems"], [])
+
+
 class RepositoryTest(unittest.TestCase):
     def test_every_entry_in_the_repository_is_valid(self):
         problems = [f"{record['path']}: {p}" for record in community.load(ROOT) for p in record["problems"]]

@@ -1,0 +1,113 @@
+import MarkdownIt from "markdown-it";
+import { Validator } from "@cfworker/json-schema";
+import spec from "../../schema/entries.json" with { type: "json" };
+
+// 这里的正文规则和 tools/community.py 的 body_problems 是同一套，schema/vectors.json 的样例两边都要通过
+const markdown = new MarkdownIt("commonmark", { html: false });
+const IDENTIFIER = /^[A-Za-z0-9_.=:\-]+$/;
+const URL_PATTERN = /https?:\/\/[^\s<>)\]"']+/g;
+const TAG = /<[A-Za-z/!]/;
+// 解析器不把这类地址当链接，会原样留在文字里，这里单独拒收
+const SCHEME = /\b(?:javascript|data|vbscript|file):/gi;
+
+// 规则层：命中任何一条就拒收。投稿里不该出现密钥、联系方式、钱包地址和本机用户名
+const SECRETS = [
+  ["a key or token", /\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}/],
+  ["a key or token", /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}/],
+  ["a key or token", /\bAKIA[0-9A-Z]{16}\b/],
+  ["a key or token", /\bxox[abprs]-[A-Za-z0-9\-]{10,}/],
+  ["a key or token", /\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\./],
+  ["a private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ["a key or token", /(?<![A-Za-z0-9_])[A-Za-z0-9]{32,}(?![A-Za-z0-9_])/],
+  ["an email address", /[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/],
+  ["a phone number", /\+\d{8,15}\b|\b1[3-9]\d{9}\b/],
+  ["an IP address", /\b(?:\d{1,3}\.){3}\d{1,3}\b/],
+  ["a wallet address", /\b0x[a-fA-F0-9]{40}\b/],
+  ["a path with a user name", /\/(?:Users|home)\/[^\s/]+|[A-Za-z]:\\Users\\[^\s\\]+/],
+];
+
+function* walk(tokens) {
+  for (const token of tokens) {
+    yield token;
+    if (token.children) yield* walk(token.children);
+  }
+}
+
+function linkProblem(url) {
+  return spec.link_prefixes.some((prefix) => url.startsWith(prefix))
+    ? null
+    : `link not allowed: ${url}. Only AlgoRover's own pages can be linked`;
+}
+
+export function bodyProblems(body, headings) {
+  const tokens = markdown.parse(body, {});
+  const problems = [];
+  for (const token of walk(tokens)) {
+    if (token.type === "fence" || token.type === "code_block") {
+      problems.push("code blocks are not allowed: an entry never contains commands or scripts");
+    } else if (token.type === "image") {
+      problems.push("images are not allowed");
+    } else if (token.type === "code_inline" && !IDENTIFIER.test(token.content)) {
+      problems.push(`inline code may only hold an identifier such as an error code or a tool name: ${token.content}`);
+    } else if (token.type === "link_open") {
+      problems.push(linkProblem(token.attrGet("href")));
+    } else if (token.type === "text") {
+      for (const url of [...(token.content.match(URL_PATTERN) ?? []), ...(token.content.match(SCHEME) ?? [])]) problems.push(linkProblem(url));
+      if (TAG.test(token.content)) problems.push("HTML tags are not allowed");
+    }
+  }
+  const found = tokens.flatMap((token, i) => (token.type === "heading_open" ? [`${token.tag}:${tokens[i + 1].content}`] : []));
+  if (found.join("|") !== headings.map((title) => `h2:${title}`).join("|")) {
+    problems.push(`second-level headings must be exactly, in order: ${headings.join(", ")}`);
+  }
+  return problems.filter(Boolean);
+}
+
+export function secretProblems(texts) {
+  const problems = new Set();
+  for (const text of texts) {
+    for (const [label, pattern] of SECRETS) {
+      if (pattern.test(text)) problems.add(`contains what looks like ${label}; remove it and submit again`);
+    }
+  }
+  return [...problems];
+}
+
+// 投稿的字段沿用条目字段的定义，只取用户能填的那几项
+const fields = spec.records.issues.frontmatter.properties;
+const SUBMISSION = {
+  type: "object",
+  additionalProperties: false,
+  required: ["install_id", "consent", "entry"],
+  properties: {
+    install_id: { type: "string", pattern: "^[A-Za-z0-9_-]{8,64}$" },
+    consent: {
+      type: "object",
+      additionalProperties: false,
+      required: ["agreed"],
+      properties: { agreed: { const: true } },
+    },
+    entry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "product", "versions", "os", "clients", "error_codes", "keywords", "symptom"],
+      properties: {
+        title: fields.title,
+        product: fields.product,
+        versions: fields.versions,
+        os: fields.os,
+        clients: fields.clients,
+        exchanges: fields.exchanges,
+        error_codes: { ...fields.error_codes, maxItems: 10 },
+        keywords: { ...fields.keywords, maxItems: 10 },
+        symptom: { type: "string", minLength: 40, maxLength: 2000 },
+      },
+    },
+  },
+};
+const validator = new Validator(SUBMISSION, "2020-12");
+
+export function submissionProblems(submission) {
+  const result = validator.validate(submission);
+  return result.valid ? [] : result.errors.map((error) => `${error.instanceLocation}: ${error.error}`);
+}
