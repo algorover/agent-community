@@ -120,11 +120,6 @@ async function submit(request, env, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
-    // 内部队列里有几条在等、最新一条什么时候进来的。只有数字，不含任何投稿内容；通知工作流读它
-    if (request.method === "GET" && pathname === "/queue") {
-      const row = await env.DB.prepare("SELECT count(*) AS waiting, max(created_at) AS newest FROM queue").first();
-      return answer(200, row);
-    }
     if (request.method !== "POST" || pathname !== "/submit") return answer(404, { status: "not_found" });
     // 审核或发布中途出错时不发布任何内容，对外只说暂时不可用；原因记在云函数自己的日志里，不含投稿原文
     try {
