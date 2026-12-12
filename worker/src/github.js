@@ -45,6 +45,16 @@ export async function readFile(env, token, path) {
   return { text: new TextDecoder().decode(bytes), sha: file.sha };
 }
 
+// 文件不存在时返回 null，其他失败照常报错
+export async function readFileIfExists(env, token, path) {
+  const response = await fetch(`${fileUrl(env, path)}?ref=main`, { headers: { ...HEADERS, Authorization: `Bearer ${token}` } });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`GitHub GET ${path} answered ${response.status}`);
+  const file = await response.json();
+  const bytes = Uint8Array.from(atob(file.content.replace(/\s+/g, "")), (char) => char.charCodeAt(0));
+  return { text: new TextDecoder().decode(bytes), sha: file.sha };
+}
+
 // 提交一个文件。改已有文件时要带上它当前的 sha，期间被别人改过就会失败，不会覆盖
 export async function writeFile(env, token, path, text, message, sha) {
   const content = btoa(String.fromCharCode(...new TextEncoder().encode(text)));

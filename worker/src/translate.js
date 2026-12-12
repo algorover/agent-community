@@ -1,14 +1,15 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import frontMatter from "front-matter";
 import MarkdownIt from "markdown-it";
 import { z } from "zod";
 import spec from "../../schema/entries.json" with { type: "json" };
 import { parseEntry, render } from "./entry.js";
-import { readFile, repoToken, writeFile } from "./github.js";
+import { readFileIfExists, repoToken, writeFile } from "./github.js";
 import { bodyProblems, secretProblems } from "./rules.js";
 
 // 和 wrangler.toml 里第二个定时一致
-export const TRANSLATE_CRON = "47 * * * *";
+export const TRANSLATE_CRON = "*/5 * * * *";
 // 免费套餐一次运行最多 50 个外部请求，每份译文用 3 到 4 个
 const PER_RUN = 8;
 const LANGUAGE_NAMES = { "zh-CN": "Simplified Chinese", ko: "Korean" };
@@ -83,6 +84,10 @@ export async function translatePending(env) {
   const token = await repoToken(env);
   for (const { folder, entry, lang, key } of todo) {
     const headings = spec.records[folder].headings;
+    const path = `translations/${lang}/${folder}/${entry.id}.md`;
+    // 网站比仓库晚一两分钟。仓库里已经有照这一版原文翻的译文就不再翻
+    const existing = await readFileIfExists(env, token, path);
+    if (existing && frontMatter(existing.text).attributes.source_hash === entry.hash) continue;
     // 原文取网站上那一份，它和索引里的 hash 是同一版
     const page = await fetch(entry.url);
     if (!page.ok) throw new Error(`${entry.url} answered ${page.status}`);
@@ -93,10 +98,8 @@ export async function translatePending(env) {
       console.log(`translation not usable: ${lang} ${entry.id}`);
       continue;
     }
-    const path = `translations/${lang}/${folder}/${entry.id}.md`;
     // 已有旧译文时要带上它的 sha 才能覆盖
-    const sha = entry.translated[lang] ? (await readFile(env, token, path)).sha : undefined;
-    await writeFile(env, token, path, text, `translate: ${lang} ${entry.id}`, sha);
+    await writeFile(env, token, path, text, `translate: ${lang} ${entry.id}`, existing?.sha);
     console.log(`translated ${lang} ${entry.id}`);
   }
 }
