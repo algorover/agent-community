@@ -1,6 +1,7 @@
 import spec from "../../schema/entries.json" with { type: "json" };
-import { HEADINGS, chinaDay, compose, slug } from "./entry.js";
+import { FOLDERS, chinaDay, compose, composeExperience, slug } from "./entry.js";
 import { answerPending } from "./answer.js";
+import { TRANSLATE_CRON, translatePending } from "./translate.js";
 import { repoToken, writeFile } from "./github.js";
 import { review } from "./review.js";
 import { bodyProblems, secretProblems, submissionProblems } from "./rules.js";
@@ -43,13 +44,15 @@ async function submit(request, env) {
   const invalid = submissionProblems(submission);
   if (invalid.length) return answer(400, { status: "rejected", reasons: invalid });
 
-  const { entry, install_id: installId } = submission;
+  const { entry, install_id: installId, kind = "issue" } = submission;
+  const folder = FOLDERS[kind];
   const now = new Date();
   const day = chinaDay(now);
   const id = slug(entry.title, (await sha256(`${installId}${now.getTime()}${Math.random()}`)).slice(0, 6));
-  const { text, body } = compose(entry, id, day);
-  const texts = [entry.title, entry.versions, entry.symptom, ...entry.keywords, ...entry.error_codes];
-  const refused = [...secretProblems(texts), ...bodyProblems(body, HEADINGS)];
+  const { text, body } = kind === "experience" ? composeExperience(entry, id, day) : compose(entry, id, day);
+  // 用户填的每一段文字都过一遍密钥和个人信息的规则
+  const texts = Object.values(entry).flat().filter((value) => typeof value === "string");
+  const refused = [...secretProblems(texts), ...bodyProblems(body, spec.records[folder].headings)];
   if (refused.length) return answer(422, { status: "rejected", reasons: refused });
 
   if (await overLimit(env, day, installId, request.headers.get("CF-Connecting-IP") ?? "unknown")) {
@@ -58,19 +61,20 @@ async function submit(request, env) {
 
   const index = await fetch(`${spec.site.base_url}index.json`);
   if (!index.ok) throw new Error(`index.json answered ${index.status}`);
-  const existing = (await index.json()).entries.map((item) => ({ id: item.id, title: item.title, error_codes: item.error_codes }));
-  const verdict = await review(env.ANTHROPIC_API_KEY, entry, existing);
+  const published = (await index.json())[kind === "experience" ? "experiences" : "entries"];
+  const existing = published.map((item) => ({ id: item.id, title: item.title, error_codes: item.error_codes }));
+  const verdict = await review(env.ANTHROPIC_API_KEY, kind, entry, existing);
   if (verdict.duplicate_of) {
     const match = existing.find((item) => item.id === verdict.duplicate_of);
     if (!match) throw new Error("review named an entry that does not exist");
-    return answer(200, { status: "duplicate", entry: `${spec.site.base_url}issues/${match.id}.md`, reason: verdict.reason });
+    return answer(200, { status: "duplicate", entry: `${spec.site.base_url}${folder}/${match.id}.md`, reason: verdict.reason });
   }
   if (verdict.verdict !== "accept" || verdict.categories.length) {
     return answer(422, { status: "rejected", categories: verdict.categories, reasons: [verdict.reason] });
   }
 
-  await writeFile(env, await repoToken(env), `issues/${id}.md`, text, `report: ${id}`);
-  return answer(201, { status: "published", id, page: `${spec.site.base_url}issues/${id}.html`, note: "The page appears about a minute after publishing." });
+  await writeFile(env, await repoToken(env), `${folder}/${id}.md`, text, `${kind === "experience" ? "experience" : "report"}: ${id}`);
+  return answer(201, { status: "published", id, page: `${spec.site.base_url}${folder}/${id}.html`, note: "The page appears about a minute after publishing." });
 }
 
 export default {
@@ -85,8 +89,9 @@ export default {
       return answer(503, { status: "unavailable", reasons: ["review is unavailable right now; nothing was published"] });
     }
   },
-  // 每小时一次，给等待官方解答的条目起草解答。出错会记进云函数日志，下一小时再试
+  // 每小时两个定时：第 17 分钟给等待官方解答的条目起草解答，第 47 分钟补译文。出错会记进云函数日志，下一小时再试
   async scheduled(event, env) {
-    await answerPending(env);
+    if (event.cron === TRANSLATE_CRON) await translatePending(env);
+    else await answerPending(env);
   },
 };

@@ -1,0 +1,37 @@
+name: Tell the team about reports that still wait for an answer
+
+on:
+  schedule:
+    - cron: "40 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+      - run: pip install -r tools/requirements.txt
+      # 每条等了一天以上的上报开一个 issue，关注这个仓库的人会收到 GitHub 通知。已有同名 issue 就不再开
+      - name: Open one issue per waiting report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python tools/community.py waiting | while read -r entry; do
+            title="Needs an official answer: ${entry}"
+            existing=$(gh issue list --state all --search "in:title \"${title}\"" --json number --jq length)
+            if [ "${existing}" = "0" ]; then
+              gh issue create --title "${title}" --body "The answering agent could not answer this report from the public documentation. Write the Cause and Fix sections in ${entry}.md, set status to verified, and close this issue."
+            fi
+          done

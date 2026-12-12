@@ -2,6 +2,8 @@ import frontMatter from "front-matter";
 import spec from "../../schema/entries.json" with { type: "json" };
 
 export const HEADINGS = spec.records.issues.headings;
+// 投稿的 kind 对应仓库里的文件夹
+export const FOLDERS = { issue: "issues", experience: "experiences" };
 const PENDING_CAUSE = "Not known yet. This report is waiting for an official answer.";
 const PENDING_FIX = "No verified fix yet. This report is waiting for an official answer.";
 
@@ -10,14 +12,14 @@ export function slug(title, suffix) {
   return `${words.slice(0, 60).replace(/-+$/, "") || "report"}-${suffix}`;
 }
 
-// 把字段和三段正文拼成一条条目。字段值一律用 JSON 写法输出，YAML 能直接读，用户写的内容没法跳出字段
-export function render(meta, symptom, cause, fix) {
+// 把字段和各段正文拼成一条条目。字段值一律用 JSON 写法输出，YAML 能直接读，用户写的内容没法跳出字段
+export function render(meta, headings, sections) {
   const block = Object.entries(meta).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("\n");
-  const body = `## ${HEADINGS[0]}\n\n${symptom.trim()}\n\n## ${HEADINGS[1]}\n\n${cause.trim()}\n\n## ${HEADINGS[2]}\n\n${fix.trim()}\n`;
+  const body = headings.map((heading, i) => `## ${heading}\n\n${sections[i].trim()}\n`).join("\n");
   return { text: `---\n${block}\n---\n\n${body}`, body };
 }
 
-// 用户投稿：原因和修复办法固定写「等待官方解答」
+// 用户上报的问题：原因和修复办法固定写「等待官方解答」
 export function compose(entry, id, day) {
   const meta = {
     id,
@@ -34,14 +36,35 @@ export function compose(entry, id, day) {
     status: "awaiting_official_answer",
     updated: day,
   };
-  return render(meta, entry.symptom, PENDING_CAUSE, PENDING_FIX);
+  return render(meta, HEADINGS, [entry.symptom, PENDING_CAUSE, PENDING_FIX]);
 }
 
-// 读回一条由 render 写出的条目，取出字段和现象一段
-export function parseEntry(text) {
+// 用户分享的经验：永远标成用户自述，没有修复动作
+export function composeExperience(entry, id, day) {
+  const meta = {
+    id,
+    title: entry.title,
+    product: entry.product,
+    versions: entry.versions,
+    exchanges: entry.exchanges ?? [],
+    strategy: entry.strategy ?? "",
+    keywords: entry.keywords,
+    result_type: entry.result_type,
+    source: "user",
+    status: "self_reported",
+    updated: day,
+  };
+  return render(meta, spec.records.experiences.headings, [entry.setup, entry.result, entry.takeaway]);
+}
+
+// 读回一条由 render 写出的条目：字段，以及按小标题切开的各段正文
+export function parseEntry(text, headings = HEADINGS) {
   const { attributes, body } = frontMatter(text);
-  const symptom = body.split(`\n## ${HEADINGS[1]}\n`)[0].replace(`## ${HEADINGS[0]}\n`, "").trim();
-  return { meta: attributes, symptom };
+  const sections = headings.map((heading, i) => {
+    const rest = body.split(`## ${heading}\n`)[1];
+    return (i + 1 < headings.length ? rest.split(`\n## ${headings[i + 1]}\n`)[0] : rest).trim();
+  });
+  return { meta: attributes, sections, symptom: sections[0] };
 }
 
 // 库里的日期一律用中国时间

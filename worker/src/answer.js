@@ -59,7 +59,7 @@ async function draft(client, docs, report) {
 export function answered(meta, symptom, answer, day) {
   if (!answer.answerable || !answer.actions.length) return null;
   const next = { ...meta, actions: [...new Set(answer.actions)], status: "answered", updated: day };
-  const { text, body } = render(next, symptom, answer.cause, answer.fix);
+  const { text, body } = render(next, HEADINGS, [symptom, answer.cause, answer.fix]);
   const problems = [...bodyProblems(body, HEADINGS), ...secretProblems([answer.cause, answer.fix])];
   if (answer.cause.length > MAX_SECTION || answer.fix.length > MAX_SECTION) problems.push("answer is too long");
   return problems.length ? null : text;

@@ -31,5 +31,18 @@ Only maintainers write to this repository. Pull requests from outside are not ac
   commits the ones that pass. Its body rules must stay the same as `tools/community.py`:
   add a case to `schema/vectors.json` whenever a rule changes, and run `npm test` in
   `worker/`.
+- One shared experience is one file in `experiences/`, with the headings Setup, Result,
+  Takeaway. They arrive only through the intake function and are always marked
+  `source: user`, `status: self_reported`.
+- `translations/<lang>/<kind>/<id>.md` holds machine translations written by the intake
+  function. Do not edit them by hand. `source_hash` names the version of the original a
+  translation was made from; after the original changes, the old translation is no longer
+  published and is replaced within the hour. When you delete an entry, delete its
+  translations too.
+- The intake function reads `schema/entries.json` as deployed. When that file changes,
+  push it to `main` first and deploy the function after the site workflow passes.
+- `.github/workflows/waiting.yml` opens one GitHub issue per report that has waited more
+  than a day for an answer. Answer it in the entry file, set `status: verified`, close
+  the issue.
 - `sh kb build` writes the site into `_site/`: `index.json`, `llms.txt`, one page per
   entry and a sitemap. GitHub Actions builds and publishes it on every push to `main`.

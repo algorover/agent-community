@@ -18,6 +18,18 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
 5. Publish: a GitHub App commits `issues/<id>.md`, marked as a user report that is waiting
    for an official answer. The site workflow validates it again and rebuilds the site.
 
+A submission with `kind: experience` takes the same path with its own fields and its own
+review instructions, and is committed to `experiences/<id>.md` as self-reported.
+
+## Scheduled work
+
+- Minute 17 of every hour: drafts answers for reports that wait for one, from the public
+  AlgoRover documentation only. See `src/answer.js`.
+- Minute 47 of every hour: translates up to 8 entries that have no current translation
+  into the languages in `schema/entries.json`. A translation is committed only when it
+  passes the body rules and keeps exactly the identifiers of the original. See
+  `src/translate.js`.
+
 The body rules are the same as in `tools/community.py`. `schema/vectors.json` holds the
 cases both implementations must pass.
 

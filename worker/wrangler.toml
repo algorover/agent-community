@@ -5,7 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 # 每小时第 17 分钟给等待官方解答的条目起草解答
 [triggers]
-crons = ["17 * * * *"]
+crons = ["17 * * * *", "47 * * * *"]
 
 # 限流计数和「答不了」的记录。部署前用 wrangler kv namespace create LIMITS 建好，把返回的 id 填在这里
 [[kv_namespaces]]

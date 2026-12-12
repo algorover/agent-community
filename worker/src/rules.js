@@ -105,9 +105,44 @@ const SUBMISSION = {
     },
   },
 };
-const validator = new Validator(SUBMISSION, "2020-12");
+// 经验分享的投稿：没有系统、客户端和报错码，多了策略名、结果类型和三段正文
+const shared = spec.records.experiences.frontmatter.properties;
+const section = { type: "string", minLength: 40, maxLength: 1500 };
+const EXPERIENCE = {
+  ...SUBMISSION,
+  required: ["kind", "install_id", "consent", "entry"],
+  properties: {
+    kind: { const: "experience" },
+    install_id: SUBMISSION.properties.install_id,
+    consent: SUBMISSION.properties.consent,
+    entry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "product", "versions", "keywords", "result_type", "setup", "result", "takeaway"],
+      properties: {
+        title: shared.title,
+        product: shared.product,
+        versions: shared.versions,
+        exchanges: shared.exchanges,
+        strategy: shared.strategy,
+        keywords: { ...shared.keywords, maxItems: 10 },
+        result_type: shared.result_type,
+        setup: section,
+        result: section,
+        takeaway: section,
+      },
+    },
+  },
+};
+const validators = {
+  issue: new Validator({ ...SUBMISSION, properties: { ...SUBMISSION.properties, kind: { const: "issue" } } }, "2020-12"),
+  experience: new Validator(EXPERIENCE, "2020-12"),
+};
 
+// 没写 kind 的投稿按问题上报处理
 export function submissionProblems(submission) {
-  const result = validator.validate(submission);
+  const kind = submission?.kind ?? "issue";
+  if (!Object.hasOwn(validators, kind)) return ["kind must be issue or experience"];
+  const result = validators[kind].validate(submission);
   return result.valid ? [] : result.errors.map((error) => `${error.instanceLocation}: ${error.error}`);
 }
