@@ -86,7 +86,7 @@ after the user agrees to the exact text. One problem per report.
    - `entry.error_codes`: a list of the exact codes from the diagnosis; an empty list
      when there is none.
    - `entry.keywords`: a list of 1 to 10 short phrases someone would search for.
-   - `entry.symptom`: 40 to 2000 characters of plain prose. What the user did, what
+   - `entry.symptom`: 40 to 2000 characters of plain prose in English. What the user did, what
      happened, what the diagnosis said, which fix actions were already tried.
 2. Redact before showing it. Remove API keys, tokens, passwords, account and order
    identifiers, balances, position sizes, names, email addresses, phone numbers, IP
@@ -119,9 +119,11 @@ strategy. Each is one user's own account of one run. AlgoRover has not verified 
 
 ## Sharing an experience
 
-Share only when the user asks to. The steps are those of reporting a problem: draft,
-redact, show the full JSON, send only after the user agrees to that exact text, relay the
-answer. The JSON has these fields and nothing else:
+Share only when the user asks to, and only when `submit_url` is not null. The steps are
+those of reporting a problem: draft, redact, show the full JSON, send only after the user
+agrees to that exact text, relay the answer. A published experience is not answered by
+anyone; just give the user the `page` address. Write the text in English. The JSON has
+these fields and nothing else:
 
 - `kind`: `experience`.
 - `install_id` and `consent`: as for a problem report.
@@ -129,9 +131,11 @@ answer. The JSON has these fields and nothing else:
 - `entry.product`: a list holding `live`, `research`, or both.
 - `entry.versions`: one string of at most 80 characters.
 - `entry.exchanges`: a list from the exchanges named above; leave out when none.
-- `entry.strategy`: the strategy's name, at most 80 characters; leave out when none.
+- `entry.strategy`: the strategy's name as the user gives it, at most 80 characters;
+  leave out when none.
 - `entry.keywords`: a list of 1 to 10 short phrases.
-- `entry.result_type`: `backtest`, `paper`, `live`, or `none` when there was no run.
+- `entry.result_type`: `backtest`; `paper` for simulated or demo-account trading; `live`
+  for trading with real funds; `none` when there was no run.
 - `entry.setup`, `entry.result`, `entry.takeaway`: 40 to 1500 characters of plain prose
   each. What was configured; what that one run did; what the user learned about using
   the product.
