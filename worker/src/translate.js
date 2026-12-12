@@ -52,7 +52,7 @@ export function translated(id, lang, hash, headings, source, output) {
 
 async function draft(client, lang, title, sections) {
   const response = await client.messages.create({
-    model: "claude-opus-5-5",
+    model: "claude-haiku-5-5",
     max_tokens: 16000,
     system: system(LANGUAGE_NAMES[lang], sections.length),
     messages: [{ role: "user", content: `<entry>\n${JSON.stringify({ title, sections })}\n</entry>` }],
