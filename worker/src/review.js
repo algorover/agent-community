@@ -41,7 +41,7 @@ Accept only when no category applies. When unsure, reject. Keep reason to one or
 // 模型层：只输出固定格式的判定，没有任何工具。调用失败或被拒答都会抛错，由入口按「审核不可用」处理，不发布
 export async function review(apiKey, entry, existing) {
   const client = new Anthropic({ apiKey });
-  const response = await client.messages.parse({
+  const response = await client.messages.create({
     model: "claude-opus-5-5",
     max_tokens: 16000,
     system: SYSTEM,
@@ -53,8 +53,11 @@ export async function review(apiKey, entry, existing) {
     ],
     output_config: { effort: "medium", format: zodOutputFormat(Verdict) },
   });
-  if (response.stop_reason !== "end_turn" || !response.parsed_output) {
-    throw new Error(`review did not finish: ${response.stop_reason}`);
+  // 模型的安全检查中途拒答时输出是残缺的。这类稿件按拒收处理，不解析残缺的输出
+  if (response.stop_reason === "refusal") {
+    return { verdict: "reject", categories: ["other"], duplicate_of: null, reason: "The review model declined to process this text." };
   }
-  return response.parsed_output;
+  if (response.stop_reason !== "end_turn") throw new Error(`review did not finish: ${response.stop_reason}`);
+  const text = response.content.find((block) => block.type === "text").text;
+  return Verdict.parse(JSON.parse(text));
 }
