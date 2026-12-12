@@ -40,6 +40,11 @@ public. To read it, in this folder:
     npx wrangler d1 execute agent-community --remote --command "SELECT id, kind, path, datetime(created_at, 'unixepoch') AS received FROM queue ORDER BY created_at"
     npx wrangler d1 execute agent-community --remote --json --command "SELECT text FROM queue WHERE id = '<id>'"
 
+`GET /queue` answers with the number of waiting submissions and the time of the newest
+one, and nothing else. The workflow `.github/workflows/queue.yml` reads it twice an hour:
+it opens an issue assigned to the maintainer when submissions wait, adds a comment when
+more arrive, and closes the issue when the queue is empty.
+
 To publish one, review the text, save it at its `path` in the repository, run
 `sh kb check`, push, and delete the row. To drop one, delete the row.
 
