@@ -5,12 +5,18 @@ compatibility_flags = ["nodejs_compat"]
 
 # 每小时第 17 分钟给等待官方解答的条目起草解答
 [triggers]
-crons = ["17 * * * *", "47 * * * *"]
+crons = ["*/4 * * * *", "*/5 * * * *"]
 
 # 限流计数和「答不了」的记录。部署前用 wrangler kv namespace create LIMITS 建好，把返回的 id 填在这里
 [[kv_namespaces]]
 binding = "LIMITS"
 id = "8ef1cf12cda44d92b5fe686aa83ac953"
+
+# 条目登记表，查重和识别重发用。用 wrangler d1 create agent-community 建库，再用 schema.sql 建表
+[[d1_databases]]
+binding = "DB"
+database_name = "agent-community"
+database_id = "8f32a0d1-def0-42ea-8eb5-c40fde758219"
 
 [vars]
 GITHUB_OWNER = "algorover"

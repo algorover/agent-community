@@ -7,6 +7,7 @@ import { answered } from "../src/answer.js";
 import { HEADINGS, chinaDay, compose, composeExperience, parseEntry, slug } from "../src/entry.js";
 import { translated } from "../src/translate.js";
 import { appJwt } from "../src/github.js";
+import { candidates, titleKey } from "../src/registry.js";
 import { bodyProblems, secretProblems, submissionProblems } from "../src/rules.js";
 
 const root = new URL("../../", import.meta.url);
@@ -211,6 +212,31 @@ test("text in the symptom cannot add a heading or leave its section", () => {
 test("slug keeps only lowercase letters, digits and hyphens", () => {
   assert.equal(slug("Install FAILS: `node` too old!!", "abc123"), "install-fails-node-too-old-abc123");
   assert.equal(slug("安装失败", "abc123"), "report-abc123");
+});
+
+const ROWS = [
+  { id: "node-version-unsupported", title: "Install stops with node_version_unsupported", error_codes: ["node_version_unsupported"], keywords: ["node too old"] },
+  { id: "second-backtest-stops", title: "The second backtest stops right away", error_codes: ["any"], keywords: ["Backtest Stops"] },
+  { id: "dashboard-blank", title: "Dashboard page stays blank after startup", error_codes: ["dashboard_unreachable"], keywords: ["blank page"] },
+  { id: "vps-password", title: "VPS setup asks for a password", error_codes: ["any"], keywords: ["sudo"] },
+];
+
+test("titles that differ only in case are the same title", () => {
+  assert.equal(titleKey("Backtest STOPS with sample_error"), titleKey("backtest stops with SAMPLE_ERROR"));
+  assert.notEqual(titleKey("Backtest stops"), titleKey("Backtest stops."));
+});
+
+test("duplicate candidates share an error code, a keyword or title words", () => {
+  const found = candidates({ ...SAMPLE.entry, error_codes: ["node_version_unsupported"] }, ROWS).map((row) => row.id);
+  assert.deepEqual(found, ["node-version-unsupported", "second-backtest-stops"]);
+  const byWords = candidates({ ...SAMPLE.entry, title: "Blank dashboard page on every start", error_codes: ["other_code"], keywords: ["white screen"] }, ROWS);
+  assert.deepEqual(byWords, [{ id: "dashboard-blank", title: ROWS[2].title, error_codes: ["dashboard_unreachable"] }]);
+});
+
+test("entries that share nothing are not candidates, and any is not an error code", () => {
+  const entry = { ...SAMPLE.entry, title: "Order rejected on a futures market", error_codes: ["any"], keywords: ["order rejected"] };
+  assert.deepEqual(candidates(entry, ROWS), []);
+  assert.deepEqual(candidates({ title: "Grid notes from a quiet month", keywords: ["grid"] }, ROWS), []);
 });
 
 test("dates use China time", () => {

@@ -1,0 +1,96 @@
+import spec from "../../schema/entries.json" with { type: "json" };
+
+// 交给模型查重的候选最多这么多条
+const MAX_CANDIDATES = 30;
+// 登记表里比网站索引多出来的条目，过了这么久还不在索引里就删掉
+const STALE_SECONDS = 3600;
+const KINDS = { issue: "entries", experience: "experiences" };
+
+// 和 tools/community.py 里「标题不能相同」的比较方式一致
+export function titleKey(title) {
+  return title.toLowerCase();
+}
+
+function words(text) {
+  return new Set(text.toLowerCase().split(/[^a-z0-9_]+/).filter((word) => word.length >= 4));
+}
+
+function shared(left, right) {
+  let count = 0;
+  for (const item of left) if (right.has(item)) count += 1;
+  return count;
+}
+
+// 从登记表里挑出可能和这份投稿重复的条目：报错码相同、关键词相同，或标题里有两个以上相同的词。
+// 模型只在这些候选里判断是否重复，审核费用不随条目总数增长
+export function candidates(entry, rows) {
+  const codes = new Set((entry.error_codes ?? []).filter((code) => code !== "any"));
+  const keywords = new Set(entry.keywords.map((keyword) => keyword.toLowerCase()));
+  const title = words(entry.title);
+  const scored = [];
+  for (const row of rows) {
+    const sameCodes = shared(row.error_codes.filter((code) => code !== "any"), codes);
+    const sameKeywords = shared(row.keywords.map((keyword) => keyword.toLowerCase()), keywords);
+    const sameWords = shared(words(row.title), title);
+    if (sameCodes || sameKeywords || sameWords >= 2) {
+      scored.push({ score: 100 * sameCodes + 10 * sameKeywords + sameWords, row });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, MAX_CANDIDATES).map(({ row }) => ({ id: row.id, title: row.title, error_codes: row.error_codes }));
+}
+
+export async function findByTitle(db, title) {
+  return db.prepare("SELECT id, kind, submission_hash FROM entries WHERE title_key = ?1").bind(titleKey(title)).first();
+}
+
+export async function listKind(db, kind) {
+  const { results } = await db.prepare("SELECT id, title, error_codes, keywords FROM entries WHERE kind = ?1").bind(kind).all();
+  return results.map((row) => ({ ...row, error_codes: JSON.parse(row.error_codes), keywords: JSON.parse(row.keywords) }));
+}
+
+// 发布成功后登记。同标题的另一份稿已经登记时不覆盖
+export async function record(db, kind, id, entry, submissionHash, now) {
+  await db
+    .prepare("INSERT OR IGNORE INTO entries (id, kind, title, title_key, error_codes, keywords, submission_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
+    .bind(id, kind, entry.title, titleKey(entry.title), JSON.stringify(entry.error_codes ?? []), JSON.stringify(entry.keywords), submissionHash, Math.floor(now.getTime() / 1000))
+    .run();
+}
+
+// 定时任务：照网站索引对一次登记表。补上直接在仓库里加的条目，更新改过的，删掉已经不在库里的。
+// 网站比仓库晚一两分钟，刚登记的条目留着不删
+export async function reconcile(env, now) {
+  const response = await fetch(`${spec.site.base_url}index.json`);
+  if (!response.ok) throw new Error(`index.json answered ${response.status}`);
+  const index = await response.json();
+  const rows = Object.entries(KINDS).flatMap(([kind, list]) =>
+    index[list].map((entry) => ({
+      id: entry.id,
+      kind,
+      title: entry.title,
+      title_key: titleKey(entry.title),
+      error_codes: JSON.stringify(entry.error_codes ?? []),
+      keywords: JSON.stringify(entry.keywords),
+    })),
+  );
+  const seconds = Math.floor(now.getTime() / 1000);
+  const published = JSON.stringify(rows);
+  await env.DB.batch([
+    env.DB
+      .prepare(
+        `DELETE FROM entries WHERE created_at < ?2
+         AND id NOT IN (SELECT json_extract(value, '$.id') FROM json_each(?1))`,
+      )
+      .bind(published, seconds - STALE_SECONDS),
+    env.DB
+      .prepare(
+        `INSERT INTO entries (id, kind, title, title_key, error_codes, keywords, created_at)
+         SELECT json_extract(value, '$.id'), json_extract(value, '$.kind'), json_extract(value, '$.title'),
+                json_extract(value, '$.title_key'), json_extract(value, '$.error_codes'), json_extract(value, '$.keywords'), ?2
+         FROM json_each(?1) WHERE true
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, title_key = excluded.title_key,
+                error_codes = excluded.error_codes, keywords = excluded.keywords`,
+      )
+      .bind(published, seconds),
+  ]);
+}

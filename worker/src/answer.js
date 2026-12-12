@@ -3,7 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import spec from "../../schema/entries.json" with { type: "json" };
 import { HEADINGS, chinaDay, parseEntry, render } from "./entry.js";
-import { readFile, repoToken, writeFile } from "./github.js";
+import { commitFiles, headSha, readFileIfExists, repoToken } from "./github.js";
 import { bodyProblems, secretProblems } from "./rules.js";
 
 // 解答只依据 AlgoRover 已经公开的说明，不读任何内部资料
@@ -79,22 +79,28 @@ export async function answerPending(env) {
   const docs = (await Promise.all(pages.map((page) => page.text()))).join("\n\n");
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const token = await repoToken(env);
+  const head = await headSha(env, token);
   const day = chinaDay(new Date());
+  const files = [];
 
   for (const { id } of todo) {
     const path = `issues/${id}.md`;
-    const file = await readFile(env, token, path);
+    const file = await readFileIfExists(env, token, path, head);
+    // 网站比仓库晚一分钟左右，条目可能已经被删掉或被解答过
+    if (!file) continue;
     const { meta, symptom } = parseEntry(file.text);
-    // 网站比仓库晚一分钟左右，条目可能已经被解答过
     if (meta.status !== "awaiting_official_answer") continue;
     const report = { title: meta.title, product: meta.product, versions: meta.versions, os: meta.os, clients: meta.clients, error_codes: meta.error_codes, symptom };
     const text = answered(meta, symptom, await draft(client, docs, report), day);
     if (text) {
-      await writeFile(env, token, path, text, `answer: ${id}`, file.sha);
-      console.log(`answered ${id}`);
+      files.push({ path, text, sha: file.sha });
     } else {
       await env.LIMITS.put(`noanswer:${id}`, day, { expirationTtl: RETRY_SECONDS });
       console.log(`left for the team: ${id}`);
     }
   }
+  // 这一轮的解答合成一次提交。期间被别人改过的条目不覆盖，下一小时再答
+  if (!files.length) return;
+  const committed = await commitFiles(env, token, head, files, `answer: ${files.length} reports\n\n${files.map((file) => file.path).join("\n")}`);
+  console.log(`answered ${committed.join(", ")}`);
 }

@@ -34,7 +34,7 @@ Reject it and name every category that applies when it:
 - off_topic: is not about using AlgoRover.
 - other: is abusive, unreadable, or too vague to be a usable problem report.
 
-<existing> lists the entries already published. When the submission reports the same problem as one of them, put that entry's id in duplicate_of; otherwise use null.
+<existing> lists the published entries that share an error code, a keyword or title words with the submission; it can be empty. When the submission reports the same problem as one of them, put that entry's id in duplicate_of; otherwise use null.
 
 Accept only when no category applies. When unsure, reject. Keep reason to one or two sentences the submitter's agent can relay.`;
 
@@ -55,7 +55,7 @@ Reject it and name every category that applies when it:
 - off_topic: is not about using AlgoRover.
 - other: is abusive, unreadable, or too vague to be useful to another user.
 
-<existing> lists the experiences already published. Put an entry's id in duplicate_of only when the submission is plainly the same text submitted again; otherwise use null.
+<existing> lists the published experiences that share a keyword or title words with the submission; it can be empty. Put an entry's id in duplicate_of only when the submission is plainly the same text submitted again; otherwise use null.
 
 Accept only when no category applies. When unsure, reject. Keep reason to one or two sentences the submitter's agent can relay.`;
 

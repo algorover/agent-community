@@ -2,7 +2,8 @@ import spec from "../../schema/entries.json" with { type: "json" };
 import { FOLDERS, chinaDay, compose, composeExperience, slug } from "./entry.js";
 import { answerPending } from "./answer.js";
 import { TRANSLATE_CRON, translatePending } from "./translate.js";
-import { repoToken, writeFile } from "./github.js";
+import { createFile, repoToken } from "./github.js";
+import { candidates, findByTitle, listKind, reconcile, record, titleKey } from "./registry.js";
 import { review } from "./review.js";
 import { bodyProblems, secretProblems, submissionProblems } from "./rules.js";
 
@@ -48,21 +49,30 @@ async function submit(request, env) {
   const folder = FOLDERS[kind];
   const now = new Date();
   const day = chinaDay(now);
-  const id = slug(entry.title, (await sha256(`${installId}${now.getTime()}${Math.random()}`)).slice(0, 6));
+  // 文件名由标题算出：同一个标题永远是同一个文件，第二次写入会被 GitHub 拒绝
+  const id = slug(entry.title, (await sha256(titleKey(entry.title))).slice(0, 6));
+  const submissionHash = await sha256(JSON.stringify([kind, entry]));
+  const published = { status: "published", id, page: `${spec.site.base_url}${folder}/${id}.html`, note: "The page appears about a minute after publishing." };
+  const sameTitle = (other) => answer(200, {
+    status: "duplicate",
+    entry: `${spec.site.base_url}${FOLDERS[other.kind]}/${other.id}.md`,
+    reason: "An entry with this title is already published.",
+  });
   const { text, body } = kind === "experience" ? composeExperience(entry, id, day) : compose(entry, id, day);
   // 用户填的每一段文字都过一遍密钥和个人信息的规则
   const texts = Object.values(entry).flat().filter((value) => typeof value === "string");
   const refused = [...secretProblems(texts), ...bodyProblems(body, spec.records[folder].headings)];
   if (refused.length) return answer(422, { status: "rejected", reasons: refused });
 
+  // 同一份稿的重发直接回上一次的结果，不计数、不审核；标题相同的另一份稿按重复处理
+  const known = await findByTitle(env.DB, entry.title);
+  if (known) return known.submission_hash === submissionHash ? answer(201, published) : sameTitle(known);
+
   if (await overLimit(env, day, installId, request.headers.get("CF-Connecting-IP") ?? "unknown")) {
     return answer(429, { status: "rejected", reasons: ["daily submission limit reached; try again tomorrow"] });
   }
 
-  const index = await fetch(`${spec.site.base_url}index.json`);
-  if (!index.ok) throw new Error(`index.json answered ${index.status}`);
-  const published = (await index.json())[kind === "experience" ? "experiences" : "entries"];
-  const existing = published.map((item) => ({ id: item.id, title: item.title, error_codes: item.error_codes }));
+  const existing = candidates(entry, await listKind(env.DB, kind));
   const verdict = await review(env.ANTHROPIC_API_KEY, kind, entry, existing);
   if (verdict.duplicate_of) {
     const match = existing.find((item) => item.id === verdict.duplicate_of);
@@ -73,8 +83,11 @@ async function submit(request, env) {
     return answer(422, { status: "rejected", categories: verdict.categories, reasons: [verdict.reason] });
   }
 
-  await writeFile(env, await repoToken(env), `${folder}/${id}.md`, text, `${kind === "experience" ? "experience" : "report"}: ${id}`);
-  return answer(201, { status: "published", id, page: `${spec.site.base_url}${folder}/${id}.html`, note: "The page appears about a minute after publishing." });
+  const created = await createFile(env, await repoToken(env), `${folder}/${id}.md`, text, `${kind === "experience" ? "experience" : "report"}: ${id}`);
+  // 审核期间另一份同标题的稿先写进去了
+  if (!created) return sameTitle({ kind, id });
+  await record(env.DB, kind, id, entry, submissionHash, now);
+  return answer(201, published);
 }
 
 export default {
@@ -89,9 +102,11 @@ export default {
       return answer(503, { status: "unavailable", reasons: ["review is unavailable right now; nothing was published"] });
     }
   },
-  // 每小时两个定时：第 17 分钟给等待官方解答的条目起草解答，第 47 分钟补译文。出错会记进云函数日志，下一小时再试
+  // 每小时两个定时：第 17 分钟照网站索引对一次登记表，再给等待官方解答的条目起草解答；第 47 分钟补译文。
+  // 出错会记进云函数日志，下一小时再试
   async scheduled(event, env) {
-    if (event.cron === TRANSLATE_CRON) await translatePending(env);
-    else await answerPending(env);
+    if (event.cron === TRANSLATE_CRON) return translatePending(env);
+    await reconcile(env, new Date());
+    await answerPending(env);
   },
 };
