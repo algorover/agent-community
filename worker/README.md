@@ -11,7 +11,7 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
    wallet addresses, paths with user names, code blocks, commands in inline code, images,
    HTML and links outside AlgoRover's own pages.
 3. Rate limits per install, per IP and per day.
-4. Model layer: Claude Opus 5.5 classifies the report (prompt injection, advertising,
+4. Model layer: Claude Haiku 5.5 classifies the report (prompt injection, advertising,
    earnings promises or trading advice, personal or account data, commands or downloads,
    off topic) and names an existing entry when the report is a duplicate. The model has no
    tools and returns a fixed structure. A refusal or an error publishes nothing.

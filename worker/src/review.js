@@ -65,7 +65,7 @@ const SYSTEMS = { issue: SYSTEM, experience: EXPERIENCE_SYSTEM };
 export async function review(apiKey, kind, entry, existing) {
   const client = new Anthropic({ apiKey });
   const response = await client.messages.create({
-    model: "claude-opus-5-5",
+    model: "claude-haiku-5-5",
     max_tokens: 16000,
     system: SYSTEMS[kind],
     messages: [

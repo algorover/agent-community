@@ -19,7 +19,8 @@ hold the exact error code, product, version, operating system and AI client. The
 
 ## How to look
 
-1. Fetch `https://algorover.github.io/agent-community/index.json`. No sign-in is needed.
+1. Fetch `https://algorover.github.io/agent-community/index.json` with a plain HTTP GET
+   (for example from the shell), not with a web search tool. No sign-in is needed.
 2. Match `error_codes` exactly first. Then narrow by `product`, `versions`, `os`,
    `clients` and `exchanges`; `any` in `os` or `clients` matches every value. Use
    `keywords` and `summary` only when no code matches. When several entries match, read
@@ -104,6 +105,8 @@ after the user agrees to the exact text. One problem per report.
    - `rejected`: tell the user the `reasons`. Fix the text and ask for agreement again
      before a second try. Never rephrase to get around a refusal.
    - `unavailable`: nothing was published; try later.
+   - A rejection whose reason is the daily submission limit says nothing about the
+     text. Tell the user it can be sent unchanged tomorrow; do not send it again today.
 
 ## Reading experiences
 
