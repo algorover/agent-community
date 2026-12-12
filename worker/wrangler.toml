@@ -33,3 +33,4 @@ LIMIT_TOTAL = "50"
 
 # 下面两项是密钥，用 wrangler secret put 录入，不写在文件里：
 # ANTHROPIC_API_KEY、GITHUB_APP_PRIVATE_KEY（PKCS#8 格式）
+# LARK_WEBHOOK 也按密钥录入：飞书群里自定义机器人的地址，内部队列来新投稿时往群里发消息

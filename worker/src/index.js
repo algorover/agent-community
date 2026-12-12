@@ -32,7 +32,20 @@ async function overLimit(env, day, installId, ip) {
   return false;
 }
 
-async function submit(request, env) {
+// 往飞书群发一条消息：内部队列来了新投稿。LARK_WEBHOOK 是群里自定义机器人的地址，按密钥录入
+async function notifyTeam(env, kind, title) {
+  const { waiting } = await env.DB.prepare("SELECT count(*) AS waiting FROM queue").first();
+  const text = `agent社群内部队列有新投稿（${kind === "experience" ? "经验" : "问题"}）：${title}\n队列里现在有 ${waiting} 条在等审核。查看和放行的做法见公开库 worker/README.md 的 Internal queue 一节。`;
+  const response = await fetch(env.LARK_WEBHOOK, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ msg_type: "text", content: { text } }),
+  });
+  const result = await response.json();
+  if (!response.ok || result.code !== 0) throw new Error(`Lark answered ${response.status} code ${result.code}`);
+}
+
+async function submit(request, env, ctx) {
   const raw = await request.text();
   if (raw.length > MAX_BYTES) return answer(413, { status: "rejected", reasons: ["submission is too large"] });
   // JSON 写错是提交方的输入错误，按拒收回复
@@ -93,6 +106,8 @@ async function submit(request, env) {
   // PUBLISH 是 queue 时，审核通过的投稿只进内部队列，由团队看过再放进仓库；是 public 时直接发布
   if (env.PUBLISH !== "public") {
     await enqueue(env.DB, kind, id, entry.title, submissionHash, `${folder}/${id}.md`, text, now);
+    // 投稿已经存好，提醒在回复之后发；发不出去会记进云函数日志，不影响这次投稿
+    ctx.waitUntil(notifyTeam(env, kind, entry.title));
     return answer(202, received);
   }
   const created = await createFile(env, await repoToken(env), `${folder}/${id}.md`, text, `${kind === "experience" ? "experience" : "report"}: ${id}`);
@@ -103,7 +118,7 @@ async function submit(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
     // 内部队列里有几条在等、最新一条什么时候进来的。只有数字，不含任何投稿内容；通知工作流读它
     if (request.method === "GET" && pathname === "/queue") {
@@ -113,7 +128,7 @@ export default {
     if (request.method !== "POST" || pathname !== "/submit") return answer(404, { status: "not_found" });
     // 审核或发布中途出错时不发布任何内容，对外只说暂时不可用；原因记在云函数自己的日志里，不含投稿原文
     try {
-      return await submit(request, env);
+      return await submit(request, env, ctx);
     } catch (error) {
       console.error(`intake failed: ${error.message}`);
       return answer(503, { status: "unavailable", reasons: ["review is unavailable right now; nothing was published"] });
