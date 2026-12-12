@@ -182,6 +182,10 @@ test("a translation matches the fixture that the Python check validates", () => 
   assert.equal(translate(GOOD_TRANSLATION), readFileSync(new URL("tests/fixtures/translations/zh-CN/issues/answered-report-abc123.md", root), "utf8"));
 });
 
+test("backticks are taken out of a translated title", () => {
+  assert.equal(translate({ ...GOOD_TRANSLATION, title: "第二次运行回测时因 `sample_error` 停止" }), translate(GOOD_TRANSLATION));
+});
+
 const BAD_TRANSLATIONS = [
   ["a dropped identifier", ["同一个策略的第二次回测运行几秒后停止。", "第二次回测开始时第一次还没有结束。", GOOD_TRANSLATION.sections[2]]],
   ["a new identifier", [GOOD_TRANSLATION.sections[0], GOOD_TRANSLATION.sections[1], "调用 `algorover_runtime_repair`。"]],
