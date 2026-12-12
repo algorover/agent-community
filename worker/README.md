@@ -20,13 +20,28 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
    the registry entries that share an error code, a keyword or title words with the
    report. The model has no tools and returns a fixed structure. A refusal or an error
    publishes nothing.
-6. Publish: a GitHub App creates `issues/<id>.md`, marked as a user report that is waiting
-   for an official answer, and the entry is added to the registry. The site workflow
-   validates it again and rebuilds the site.
+6. With `PUBLISH = "queue"` in `wrangler.toml` (the current setting), an accepted
+   submission goes into the internal queue and the answer is `received`. Nothing reaches
+   the repository until a team member puts it there; see "Internal queue" below.
+7. With `PUBLISH = "public"`, a GitHub App creates `issues/<id>.md`, marked as a user
+   report that is waiting for an official answer, and the entry is added to the registry.
+   The site workflow validates it again and rebuilds the site.
 
 The id is the title's slug plus the first six hex digits of the SHA-256 of the lowercased
 title, so one title is always one file. GitHub refuses to create a file that exists, which
 settles two submissions with the same title arriving together.
+
+## Internal queue
+
+The D1 table `queue` holds accepted submissions that wait for the team: id, kind, the
+path the entry would have in the repository, and the complete entry text. It is not
+public. To read it, in this folder:
+
+    npx wrangler d1 execute agent-community --remote --command "SELECT id, kind, path, datetime(created_at, 'unixepoch') AS received FROM queue ORDER BY created_at"
+    npx wrangler d1 execute agent-community --remote --json --command "SELECT text FROM queue WHERE id = '<id>'"
+
+To publish one, review the text, save it at its `path` in the repository, run
+`sh kb check`, push, and delete the row. To drop one, delete the row.
 
 ## Registry
 

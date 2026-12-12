@@ -1,3 +1,14 @@
+-- 内部队列：审核通过、等团队看过再决定是否公开的投稿。text 是拼好的条目全文，path 是它在仓库里该放的位置
+CREATE TABLE IF NOT EXISTS queue (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  title_key TEXT NOT NULL UNIQUE,
+  submission_hash TEXT NOT NULL,
+  path TEXT NOT NULL,
+  text TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
 -- 条目登记表：云函数查重和识别重发的依据。仓库是发布的地方，这张表每小时照网站索引对一次
 CREATE TABLE IF NOT EXISTS entries (
   id TEXT PRIMARY KEY,

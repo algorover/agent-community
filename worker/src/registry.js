@@ -49,6 +49,18 @@ export async function listKind(db, kind) {
   return results.map((row) => ({ ...row, error_codes: JSON.parse(row.error_codes), keywords: JSON.parse(row.keywords) }));
 }
 
+export async function findQueued(db, title) {
+  return db.prepare("SELECT id, submission_hash FROM queue WHERE title_key = ?1").bind(titleKey(title)).first();
+}
+
+// 审核通过的投稿放进内部队列，等团队看。同标题的另一份稿已经在队列里时不覆盖
+export async function enqueue(db, kind, id, title, submissionHash, path, text, now) {
+  await db
+    .prepare("INSERT OR IGNORE INTO queue (id, kind, title_key, submission_hash, path, text, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
+    .bind(id, kind, titleKey(title), submissionHash, path, text, Math.floor(now.getTime() / 1000))
+    .run();
+}
+
 // 发布成功后登记。同标题的另一份稿已经登记时不覆盖
 export async function record(db, kind, id, entry, submissionHash, now) {
   await db

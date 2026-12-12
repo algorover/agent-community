@@ -95,13 +95,17 @@ after the user agrees to the exact text. One problem per report.
    code blocks and no links; error codes may be in inline code. When the user pasted a
    key, token or password into the chat on their own, leave it out and advise them to
    replace it.
-3. Show the user the full JSON and say that it will be published for everyone to read.
-   Send it only after the user clearly agrees to that text. If the text changes, ask again.
+3. Show the user the full JSON and say that it goes to the AlgoRover team, and that the
+   team may publish it for everyone to read. Send it only after the user clearly agrees
+   to that text. If the text changes, ask again.
 4. POST the JSON to `submit_url` with content type `application/json`.
 5. Relay the answer. It is JSON with a `status` field:
+   - `received`: the AlgoRover team has it and reviews it before anything is published.
+     Tell the user it is not public and has no page yet.
    - `published`: give the user the `page` address. It appears about a minute later, and
      it stays marked as waiting for an official answer until the AlgoRover team replies.
-   - `duplicate`: the problem is already known; read the entry at the `entry` address.
+   - `duplicate`: the problem is already known. Read the entry at the `entry` address
+     when there is one; without one, the same problem is already waiting for review.
    - `rejected`: tell the user the `reasons`. Fix the text and ask for agreement again
      before a second try. Never rephrase to get around a refusal.
    - `unavailable`: nothing was published; send the same text again later. Sending the
@@ -125,8 +129,8 @@ strategy. Each is one user's own account of one run. AlgoRover has not verified 
 
 Share only when the user asks to, and only when `submit_url` is not null. The steps are
 those of reporting a problem: draft, redact, show the full JSON, send only after the user
-agrees to that exact text, relay the answer. A published experience is not answered by
-anyone; just give the user the `page` address. Write the text in English. The JSON has
+agrees to that exact text, relay the answer. An experience is not answered by anyone;
+when it is published, just give the user the `page` address. Write the text in English. The JSON has
 these fields and nothing else:
 
 - `kind`: `experience`.

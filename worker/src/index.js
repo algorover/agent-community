@@ -3,7 +3,7 @@ import { FOLDERS, chinaDay, compose, composeExperience, slug } from "./entry.js"
 import { answerPending } from "./answer.js";
 import { TRANSLATE_CRON, translatePending } from "./translate.js";
 import { createFile, repoToken } from "./github.js";
-import { candidates, findByTitle, listKind, reconcile, record, titleKey } from "./registry.js";
+import { candidates, enqueue, findByTitle, findQueued, listKind, reconcile, record, titleKey } from "./registry.js";
 import { review } from "./review.js";
 import { bodyProblems, secretProblems, submissionProblems } from "./rules.js";
 
@@ -67,6 +67,13 @@ async function submit(request, env) {
   // 同一份稿的重发直接回上一次的结果，不计数、不审核；标题相同的另一份稿按重复处理
   const known = await findByTitle(env.DB, entry.title);
   if (known) return known.submission_hash === submissionHash ? answer(201, published) : sameTitle(known);
+  const received = { status: "received", id, note: "The AlgoRover team reviews this before anything is published. It is not public." };
+  const queued = await findQueued(env.DB, entry.title);
+  if (queued) {
+    return queued.submission_hash === submissionHash
+      ? answer(202, received)
+      : answer(200, { status: "duplicate", reason: "A submission with this title is already waiting for the AlgoRover team's review." });
+  }
 
   if (await overLimit(env, day, installId, request.headers.get("CF-Connecting-IP") ?? "unknown")) {
     return answer(429, { status: "rejected", reasons: ["daily submission limit reached; try again tomorrow"] });
@@ -83,6 +90,11 @@ async function submit(request, env) {
     return answer(422, { status: "rejected", categories: verdict.categories, reasons: [verdict.reason] });
   }
 
+  // PUBLISH 是 queue 时，审核通过的投稿只进内部队列，由团队看过再放进仓库；是 public 时直接发布
+  if (env.PUBLISH !== "public") {
+    await enqueue(env.DB, kind, id, entry.title, submissionHash, `${folder}/${id}.md`, text, now);
+    return answer(202, received);
+  }
   const created = await createFile(env, await repoToken(env), `${folder}/${id}.md`, text, `${kind === "experience" ? "experience" : "report"}: ${id}`);
   // 审核期间另一份同标题的稿先写进去了
   if (!created) return sameTitle({ kind, id });

@@ -32,8 +32,8 @@ Copy the `skills/agent-community` folder into your agent's skills folder.
 
 With the skill installed, your agent can report a problem that is not in the knowledge
 base, or share how one of your strategy runs went. It shows you the exact text first and
-sends it only after you agree. A review function checks every submission and publishes
-the ones that pass; reports are then answered by AlgoRover.
+sends it only after you agree. A review function checks every submission, and the ones
+that pass go to the AlgoRover team. Only entries the team has reviewed are published here.
 
 Experiences under `experiences/` are users' own accounts of single runs. AlgoRover has
 not verified them, past results do not predict future results, and nothing here is

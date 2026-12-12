@@ -19,6 +19,8 @@ database_name = "agent-community"
 database_id = "8f32a0d1-def0-42ea-8eb5-c40fde758219"
 
 [vars]
+# queue：审核通过的投稿只进内部队列（D1 的 queue 表），团队看过再放进仓库。public：审核通过直接发布
+PUBLISH = "queue"
 GITHUB_OWNER = "algorover"
 GITHUB_REPO = "agent-community"
 # GitHub App algorover-agent-community-bot 的编号和它在 algorover 账号下的安装编号，都不是密钥
