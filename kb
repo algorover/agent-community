@@ -1,0 +1,13 @@
+#!/bin/sh
+# 统一入口：第一次运行时准备运行环境，之后直接执行 tools/community.py
+set -eu
+dir=$(cd "$(dirname "$0")" && pwd)
+py="$dir/.venv/bin/python"
+if [ ! -x "$py" ] || ! cmp -s "$dir/tools/requirements.txt" "$dir/.venv/requirements.txt"; then
+  if [ ! -x "$py" ]; then
+    python3 -m venv "$dir/.venv"
+  fi
+  "$py" -m pip install --quiet --disable-pip-version-check -r "$dir/tools/requirements.txt"
+  cp "$dir/tools/requirements.txt" "$dir/.venv/requirements.txt"
+fi
+exec "$py" "$dir/tools/community.py" "$@"

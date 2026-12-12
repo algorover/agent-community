@@ -1,0 +1,221 @@
+import argparse
+import datetime
+import html
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import frontmatter
+import yaml
+from jsonschema import Draft202012Validator
+from markdown_it import MarkdownIt
+from yamllint import linter
+from yamllint.config import YamlLintConfig
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = json.loads((ROOT / "schema/entries.json").read_text(encoding="utf-8"))
+YAML_RULES = YamlLintConfig("rules: {key-duplicates: enable}")
+# 不解析 HTML：正文里的标签一律当普通文字，再由下面的规则拒收
+MARKDOWN = MarkdownIt("commonmark", {"html": False})
+NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\.md")
+# 行内代码只能是报错码、字段名、工具名这类标识，不能带空格，也就写不成命令
+IDENTIFIER = re.compile(r"[A-Za-z0-9_.=:\-]+")
+URL = re.compile(r"https?://[^\s<>)\]\"']+")
+TAG = re.compile(r"<[A-Za-z/!]")
+SITE = "_site"
+SUMMARY_LENGTH = 300
+
+
+def walk(tokens):
+    for token in tokens:
+        yield token
+        if token.children:
+            yield from walk(token.children)
+
+
+def link_problem(url):
+    if not url.startswith(tuple(SPEC["link_prefixes"])):
+        return f"link not allowed: {url}. Only AlgoRover's own pages can be linked"
+
+
+def body_problems(tokens):
+    # 库里永远不出现命令：不收代码块、图片、HTML 标签和官方以外的链接
+    problems = []
+    for token in walk(tokens):
+        if token.type in ("fence", "code_block"):
+            problems.append("code blocks are not allowed: an entry never contains commands or scripts")
+        elif token.type == "image":
+            problems.append("images are not allowed")
+        elif token.type == "code_inline" and not IDENTIFIER.fullmatch(token.content):
+            problems.append(f"inline code may only hold an identifier such as an error code or a tool name: {token.content}")
+        elif token.type == "link_open":
+            problems.append(link_problem(token.attrGet("href")))
+        elif token.type == "text":
+            problems += [link_problem(url) for url in URL.findall(token.content)]
+            if TAG.search(token.content):
+                problems.append("HTML tags are not allowed")
+    return [p for p in problems if p]
+
+
+def sections(body, tokens):
+    # 按二级标题切出各节的原文
+    lines = body.splitlines()
+    marks = [(tokens[i + 1].content, token.map) for i, token in enumerate(tokens) if token.type == "heading_open" and token.tag == "h2"]
+    ends = [mark[1][0] for mark in marks[1:]] + [len(lines)]
+    return [(title, "\n".join(lines[span[1]:end]).strip()) for (title, span), end in zip(marks, ends)]
+
+
+def read(root, path):
+    # 单个条目自身的检查：位置、文件名、字段、小标题、正文里不许出现的内容
+    record = {"path": path.as_posix(), "meta": {}, "sections": {}, "problems": []}
+    problems = record["problems"]
+    kind = path.parts[0]
+    if len(path.parts) != 2 or not NAME.fullmatch(path.name):
+        problems.append("file must sit directly in its folder and be named with lowercase letters, digits and hyphens")
+        return record
+    text = (root / path).read_text(encoding="utf-8")
+    handler = frontmatter.YAMLHandler()
+    if not handler.detect(text) or len(handler.FM_BOUNDARY.split(text, 2)) != 3:
+        problems.append("missing the field block between two --- lines at the top")
+        return record
+    block, body = handler.split(text)
+    problems += [f"field block line {p.line}: {p.desc}" for p in linter.run(block, YAML_RULES) if p.level == "error"]
+    if problems:
+        return record
+    meta = yaml.safe_load(block)
+    if isinstance(meta, dict):
+        # YAML 会把没加引号的日期读成日期对象，统一成文字再校验
+        meta = {key: value.isoformat() if isinstance(value, datetime.date) else value for key, value in meta.items()}
+    spec = SPEC["records"][kind]
+    for error in Draft202012Validator(spec["frontmatter"]).iter_errors(meta):
+        problems.append(f"field {'.'.join(str(p) for p in error.path) or '(whole block)'}: {error.message}")
+    tokens = MARKDOWN.parse(body)
+    found = sections(body, tokens)
+    if [title for title, _ in found] != spec["headings"]:
+        problems.append(f"second-level headings must be exactly, in order: {', '.join(spec['headings'])}")
+    if any(token.type == "heading_open" and token.tag != "h2" for token in tokens):
+        problems.append("only second-level headings are allowed")
+    problems += [f"section {title} is empty" for title, content in found if not content]
+    problems += body_problems(tokens)
+    if problems:
+        return record
+    if meta["id"] != path.stem:
+        problems.append(f"id must equal the file name: {path.stem}")
+    record["meta"], record["sections"], record["body"] = meta, dict(found), body.strip()
+    return record
+
+
+def load(root):
+    records = [read(root, path.relative_to(root)) for kind in SPEC["records"] for path in sorted((root / kind).glob("*"))]
+    seen = {}
+    for record in records:
+        title = record["meta"].get("title", "").casefold()
+        if title and title in seen:
+            record["problems"].append(f"same title as {seen[title]}")
+        seen.setdefault(title, record["path"])
+    return records
+
+
+def report(records):
+    problems = [f"- {record['path']}: {problem}" for record in records for problem in record["problems"]]
+    if problems:
+        print("Not accepted. Fix these first:\n" + "\n".join(problems))
+    return problems
+
+
+def plain(text):
+    # 把一节正文转成不带标记的一段文字，给索引里的摘要用
+    words = [token.content for token in walk(MARKDOWN.parse(text)) if token.type in ("text", "code_inline")]
+    return " ".join(" ".join(words).split())
+
+
+def index_entry(record):
+    base, meta = SPEC["site"]["base_url"], record["meta"]
+    stem = record["path"][:-len(".md")]
+    summary = plain(record["sections"][SPEC["records"][record["path"].split("/")[0]]["headings"][0]])
+    return {**meta, "summary": summary[:SUMMARY_LENGTH], "url": f"{base}{stem}.md", "page": f"{base}{stem}.html"}
+
+
+def page(title, description, address, content):
+    site = SPEC["site"]
+    return (
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+        f"<title>{html.escape(title)}</title>\n"
+        f"<meta name=\"description\" content=\"{html.escape(description)}\">\n"
+        f"<link rel=\"canonical\" href=\"{html.escape(address)}\">\n"
+        "<style>body{max-width:46rem;margin:2rem auto;padding:0 1rem;font:16px/1.6 system-ui,sans-serif;color:#1a1a1a}"
+        "code{background:#f2f2f2;padding:0 .25rem}dt{font-weight:600}dd{margin:0 0 .5rem 0}footer{margin-top:3rem;color:#666;font-size:14px}</style>\n"
+        f"</head>\n<body>\n{content}\n<footer><p>{html.escape(site['notice'])}</p>"
+        f"<p><a href=\"{html.escape(site['base_url'])}\">{html.escape(site['name'])}</a></p></footer>\n</body>\n</html>\n"
+    )
+
+
+def entry_page(entry, record):
+    facts = [("Product", ", ".join(entry["product"])), ("Versions", entry["versions"]), ("Fixed in", entry.get("fixed_in", "")),
+             ("Operating system", ", ".join(entry["os"])), ("AI client", ", ".join(entry["clients"])),
+             ("Exchange", ", ".join(entry.get("exchanges", []))), ("Error codes", ", ".join(entry["error_codes"])),
+             ("Status", f"{entry['status']} ({entry['source']})"), ("Updated", entry["updated"])]
+    actions = "".join(f"<li><code>{html.escape(name)}</code>: {html.escape(SPEC['actions'][name]['meaning'])}</li>" for name in entry["actions"])
+    content = (
+        f"<h1>{html.escape(entry['title'])}</h1>\n<dl>"
+        + "".join(f"<dt>{html.escape(label)}</dt><dd>{html.escape(value)}</dd>" for label, value in facts if value)
+        + f"</dl>\n{MARKDOWN.render(record['body'])}<h2>Fix actions</h2>\n<ul>{actions}</ul>"
+    )
+    return page(f"{entry['title']} · {SPEC['site']['name']}", entry["summary"], entry["page"], content)
+
+
+def llms_text(entries):
+    site = SPEC["site"]
+    lines = [f"# {site['name']}", "", f"> {site['summary']} {site['notice']}", "", "## Index", "",
+             f"- [index.json]({site['base_url']}index.json): every entry with its error codes, product, versions, operating system, AI client, exchange and fix actions. Match on error_codes first, then on keywords.",
+             "", "## Issues", ""]
+    lines += [f"- [{entry['title']}]({entry['url']}): {', '.join(entry['error_codes']) or ', '.join(entry['keywords'])}" for entry in entries]
+    return "\n".join(lines) + "\n"
+
+
+def build(root):
+    records = load(root)
+    if report(records):
+        return 1
+    site, out = SPEC["site"], root / SITE
+    if out.exists():
+        shutil.rmtree(out)
+    entries = [index_entry(record) for record in records]
+    for entry, record in zip(entries, records):
+        target = out / record["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / record["path"], target)
+        target.with_suffix(".html").write_text(entry_page(entry, record), encoding="utf-8")
+    index = {"name": site["name"], "notice": site["notice"], "actions": SPEC["actions"], "entries": entries}
+    (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (out / "llms.txt").write_text(llms_text(entries), encoding="utf-8")
+    listing = "".join(f"<li><a href=\"{html.escape(entry['page'])}\">{html.escape(entry['title'])}</a></li>" for entry in entries)
+    home = f"<h1>{html.escape(site['name'])}</h1>\n<p>{html.escape(site['summary'])}</p>\n<p>Agents: read <a href=\"index.json\">index.json</a> or <a href=\"llms.txt\">llms.txt</a>.</p>\n<ul>{listing}</ul>"
+    (out / "index.html").write_text(page(site["name"], site["summary"], site["base_url"], home), encoding="utf-8")
+    addresses = [site["base_url"]] + [entry["page"] for entry in entries]
+    sitemap = "".join(f"<url><loc>{html.escape(address)}</loc></url>" for address in addresses)
+    (out / "sitemap.xml").write_text(f"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">{sitemap}</urlset>\n", encoding="utf-8")
+    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {site['base_url']}sitemap.xml\n", encoding="utf-8")
+    (out / ".nojekyll").write_text("", encoding="utf-8")
+    print(f"Built {len(entries)} entries into {out}")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description="AlgoRover agent community tools")
+    parser.add_argument("command", choices=["check", "build"])
+    command = parser.parse_args().command
+    if command == "check":
+        records = load(ROOT)
+        if report(records):
+            return 1
+        print(f"All {len(records)} entries are valid.")
+        return 0
+    return build(ROOT)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

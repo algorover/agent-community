@@ -1,0 +1,3 @@
+#!/bin/sh
+# 提交前强制校验全部条目
+exec sh "$(git rev-parse --show-toplevel)/kb" check
