@@ -65,27 +65,35 @@ after the user agrees to the exact text. One problem per report.
    - `install_id`: 8 to 64 letters, digits, hyphens or underscores. Make one up once and
      reuse it for this user.
    - `consent`: `{"agreed": true}`, set only after step 3.
-   - `entry.title`: one line naming the failing step and the error code.
-   - `entry.product`: `live`, `research`, or both.
-   - `entry.versions`: the plugin and Runtime version the diagnosis reported.
-   - `entry.os`, `entry.clients`, `entry.exchanges`: use the values the entries in
-     `index.json` use.
-   - `entry.error_codes`: the exact codes from the diagnosis.
-   - `entry.keywords`: a few short phrases someone would search for.
+   - `entry.title`: one line of 10 to 120 characters naming the failing step and the
+     error code.
+   - `entry.product`: a list holding `live`, `research`, or both.
+   - `entry.versions`: one string of at most 80 characters with the plugin and Runtime
+     version the diagnosis reported.
+   - `entry.os`: a list from `macos`, `windows`, `linux`.
+   - `entry.clients`: a list from `claude-code`, `codex`, `cursor`, `chatgpt`, `gemini`,
+     `cline`. Use `any` when the client is not one of these.
+   - `entry.exchanges`: a list from `binance`, `okx`, `bitget`, `gate`, `htx`,
+     `hyperliquid`, `bybit`. Leave the field out when no exchange is involved.
+   - `entry.error_codes`: a list of the exact codes from the diagnosis; an empty list
+     when there is none.
+   - `entry.keywords`: a list of 1 to 10 short phrases someone would search for.
    - `entry.symptom`: 40 to 2000 characters of plain prose. What the user did, what
      happened, what the diagnosis said, which fix actions were already tried.
 2. Redact before showing it. Remove API keys, tokens, passwords, account and order
    identifiers, balances, position sizes, names, email addresses, phone numbers, IP
    addresses, wallet addresses and user names inside file paths. Write no commands, no
-   code blocks and no links; error codes may be in inline code.
+   code blocks and no links; error codes may be in inline code. When the user pasted a
+   key, token or password into the chat on their own, leave it out and advise them to
+   replace it.
 3. Show the user the full JSON and say that it will be published for everyone to read.
    Send it only after the user clearly agrees to that text. If the text changes, ask again.
 4. POST the JSON to `submit_url` with content type `application/json`.
-5. Relay the answer:
+5. Relay the answer. It is JSON with a `status` field:
    - `published`: give the user the `page` address. It appears about a minute later, and
      it stays marked as waiting for an official answer until the AlgoRover team replies.
-   - `duplicate`: the problem is already known; read the entry it names.
-   - `rejected`: tell the user the reasons. Fix the text and ask for agreement again
+   - `duplicate`: the problem is already known; read the entry at the `entry` address.
+   - `rejected`: tell the user the `reasons`. Fix the text and ask for agreement again
      before a second try. Never rephrase to get around a refusal.
    - `unavailable`: nothing was published; try later.
 
