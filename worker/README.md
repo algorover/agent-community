@@ -10,25 +10,49 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
 2. Rule layer: refuses keys and tokens, email addresses, phone numbers, IP addresses,
    wallet addresses, paths with user names, code blocks, commands in inline code, images,
    HTML and links outside AlgoRover's own pages.
-3. Rate limits per install, per IP and per day.
-4. Model layer: Claude Haiku 5.5 classifies the report (prompt injection, advertising,
+3. Registry lookup by title. The same submission sent again gets the first answer back
+   without a second review; a different submission with a published title is answered
+   as a duplicate.
+4. Rate limits per install, per IP and per day.
+5. Model layer: Claude Haiku 5.5 classifies the report (prompt injection, advertising,
    earnings promises or trading advice, personal or account data, commands or downloads,
-   off topic) and names an existing entry when the report is a duplicate. The model has no
-   tools and returns a fixed structure. A refusal or an error publishes nothing.
-5. Publish: a GitHub App commits `issues/<id>.md`, marked as a user report that is waiting
-   for an official answer. The site workflow validates it again and rebuilds the site.
+   off topic) and names an existing entry when the report is a duplicate. It sees only
+   the registry entries that share an error code, a keyword or title words with the
+   report. The model has no tools and returns a fixed structure. A refusal or an error
+   publishes nothing.
+6. Publish: a GitHub App creates `issues/<id>.md`, marked as a user report that is waiting
+   for an official answer, and the entry is added to the registry. The site workflow
+   validates it again and rebuilds the site.
+
+The id is the title's slug plus the first six hex digits of the SHA-256 of the lowercased
+title, so one title is always one file. GitHub refuses to create a file that exists, which
+settles two submissions with the same title arriving together.
+
+## Registry
+
+`schema.sql` defines one D1 table, `entries`: id, kind, title, error codes and keywords of
+every published entry, plus the fingerprint of the submission for entries that came
+through this Worker. The repository stays the place where entries are published; the
+registry is what the Worker checks duplicates against, because the site's `index.json` is
+a minute or two behind the repository. Minute 17 of every hour reconciles the registry
+with `index.json`: entries added or edited in the repository are picked up, and entries
+that left the repository more than an hour ago are removed. See `src/registry.js`.
 
 A submission with `kind: experience` takes the same path with its own fields and its own
 review instructions, and is committed to `experiences/<id>.md` as self-reported.
 
 ## Scheduled work
 
-- Minute 17 of every hour: drafts answers for reports that wait for one, from the public
-  AlgoRover documentation only. See `src/answer.js`.
+- Minute 17 of every hour: reconciles the registry, then drafts answers for reports that
+  wait for one, from the public AlgoRover documentation only. See `src/answer.js`.
 - Minute 47 of every hour: translates up to 8 entries that have no current translation
   into the languages in `schema/entries.json`. A translation is committed only when it
   passes the body rules and keeps exactly the identifiers of the original. See
   `src/translate.js`.
+
+Each run puts its answers or translations into one commit, so the site rebuilds once. If
+`main` moves during a run, files that someone else changed meanwhile are left out and
+the rest is committed on top of the new `main`.
 
 The body rules are the same as in `tools/community.py`. `schema/vectors.json` holds the
 cases both implementations must pass.
@@ -45,7 +69,10 @@ and the commit to GitHub run only against the real services after deployment.
 
 1. Cloudflare: create an account, then in this folder run `npx wrangler login`.
 2. Rate-limit store: `npx wrangler kv namespace create LIMITS`, and put the returned id
-   into `wrangler.toml`.
+   into `wrangler.toml`. Registry: `npx wrangler d1 create agent-community`, put the
+   returned id into `wrangler.toml`, then
+   `npx wrangler d1 execute agent-community --remote --file schema.sql`. The first run of
+   minute 17 fills it from the site.
 3. GitHub App, created under the `algorover` account: repository permission
    Contents read and write, no other permission, no webhook. Install it on
    `algorover/agent-community` only. Put the App ID and the installation ID into

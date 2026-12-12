@@ -104,7 +104,8 @@ after the user agrees to the exact text. One problem per report.
    - `duplicate`: the problem is already known; read the entry at the `entry` address.
    - `rejected`: tell the user the `reasons`. Fix the text and ask for agreement again
      before a second try. Never rephrase to get around a refusal.
-   - `unavailable`: nothing was published; try later.
+   - `unavailable`: nothing was published; send the same text again later. Sending the
+     same text twice never publishes it twice.
    - A rejection whose reason is the daily submission limit says nothing about the
      text. Tell the user it can be sent unchanged tomorrow; do not send it again today.
 

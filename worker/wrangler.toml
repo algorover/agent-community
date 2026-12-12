@@ -3,9 +3,9 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
-# 每小时第 17 分钟给等待官方解答的条目起草解答
+# 每小时第 17 分钟对登记表并给等待官方解答的条目起草解答，第 47 分钟补译文
 [triggers]
-crons = ["*/4 * * * *", "*/5 * * * *"]
+crons = ["17 * * * *", "47 * * * *"]
 
 # 限流计数和「答不了」的记录。部署前用 wrangler kv namespace create LIMITS 建好，把返回的 id 填在这里
 [[kv_namespaces]]

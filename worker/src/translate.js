@@ -9,7 +9,7 @@ import { commitFiles, headSha, readFileIfExists, repoToken } from "./github.js";
 import { bodyProblems, secretProblems } from "./rules.js";
 
 // 和 wrangler.toml 里第二个定时一致
-export const TRANSLATE_CRON = "*/5 * * * *";
+export const TRANSLATE_CRON = "47 * * * *";
 // 免费套餐一次运行最多 50 个外部请求，每份译文用 3 个，整轮的提交另用 4 个
 const PER_RUN = 8;
 const LANGUAGE_NAMES = { "zh-CN": "Simplified Chinese", ko: "Korean" };
