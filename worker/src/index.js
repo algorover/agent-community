@@ -3,6 +3,7 @@ import { FOLDERS, chinaDay, compose, composeExperience, slug } from "./entry.js"
 import { answerPending } from "./answer.js";
 import { TRANSLATE_CRON, translatePending } from "./translate.js";
 import { createFile, repoToken } from "./github.js";
+import { notifyTeam } from "./notify.js";
 import { candidates, enqueue, findByTitle, findQueued, listKind, reconcile, record, titleKey } from "./registry.js";
 import { review } from "./review.js";
 import { bodyProblems, secretProblems, submissionProblems } from "./rules.js";
@@ -30,19 +31,6 @@ async function overLimit(env, day, installId, ip) {
   if (counters.some(([, limit], i) => Number(counts[i] ?? 0) >= limit)) return true;
   await Promise.all(counters.map(([key], i) => env.LIMITS.put(key, String(Number(counts[i] ?? 0) + 1), { expirationTtl: DAY_SECONDS })));
   return false;
-}
-
-// 往飞书群发一条消息：内部队列来了新投稿。LARK_WEBHOOK 是群里自定义机器人的地址，按密钥录入
-async function notifyTeam(env, kind, title) {
-  const { waiting } = await env.DB.prepare("SELECT count(*) AS waiting FROM queue").first();
-  const text = `agent社群内部队列有新投稿（${kind === "experience" ? "经验" : "问题"}）：${title}\n队列里现在有 ${waiting} 条在等审核。查看和放行的做法见公开库 worker/README.md 的 Internal queue 一节。`;
-  const response = await fetch(env.LARK_WEBHOOK, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ msg_type: "text", content: { text } }),
-  });
-  const result = await response.json();
-  if (!response.ok || result.code !== 0) throw new Error(`Lark answered ${response.status} code ${result.code}`);
 }
 
 async function submit(request, env, ctx) {
@@ -107,7 +95,7 @@ async function submit(request, env, ctx) {
   if (env.PUBLISH !== "public") {
     await enqueue(env.DB, kind, id, entry.title, submissionHash, `${folder}/${id}.md`, text, now);
     // 投稿已经存好，提醒在回复之后发；发不出去会记进云函数日志，不影响这次投稿
-    ctx.waitUntil(notifyTeam(env, kind, entry.title));
+    ctx.waitUntil(notifyTeam(env, { kind, id, path: `${folder}/${id}.md`, text, entry, summary: verdict.summary_zh }));
     return answer(202, received);
   }
   const created = await createFile(env, await repoToken(env), `${folder}/${id}.md`, text, `${kind === "experience" ? "experience" : "report"}: ${id}`);

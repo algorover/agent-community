@@ -28,11 +28,14 @@ Only maintainers write to this repository. Pull requests from outside are not ac
 - Run `sh kb check` before committing. Run the tests with
   `.venv/bin/python -m unittest discover -s tests`.
 - User reports arrive through the intake function in `worker/`, which reviews them and
-  commits the ones that pass. Its body rules must stay the same as `tools/community.py`:
+  puts the ones that pass into an internal queue. A maintainer answers a report, saves it
+  under `issues/` with `status: verified`, and removes it from the queue; see
+  `worker/README.md`, section Internal queue. The function's body rules must stay the same as `tools/community.py`:
   add a case to `schema/vectors.json` whenever a rule changes, and run `npm test` in
   `worker/`.
 - One shared experience is one file in `experiences/`, with the headings Setup, Result,
-  Takeaway. They arrive only through the intake function and are always marked
+  Takeaway. They arrive only through the intake function and its queue, are published
+  unchanged or not at all, and are always marked
   `source: user`, `status: self_reported`.
 - `translations/<lang>/<kind>/<id>.md` holds machine translations written by the intake
   function. Do not edit them by hand. `source_hash` names the version of the original a

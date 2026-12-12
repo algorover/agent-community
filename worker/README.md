@@ -40,8 +40,11 @@ public. To read it, in this folder:
     npx wrangler d1 execute agent-community --remote --command "SELECT id, kind, path, datetime(created_at, 'unixepoch') AS received FROM queue ORDER BY created_at"
     npx wrangler d1 execute agent-community --remote --json --command "SELECT text FROM queue WHERE id = '<id>'"
 
-When a submission enters the queue, the Worker posts a message to the team's Lark group:
-the kind, the title and how many submissions wait, without the text. The group bot's
+When a submission enters the queue, the Worker posts a message to the team's Lark group
+(`src/notify.js`). The top half is for people: a summary in Chinese written by the review
+model, the title, versions and error codes, and how many submissions wait. The bottom
+half is a block a maintainer can paste into their own agent: the steps to answer and
+publish the entry or to drop it, followed by the complete entry text. The group bot's
 webhook address is the secret `LARK_WEBHOOK` (`npx wrangler secret put LARK_WEBHOOK`). A
 message that cannot be sent is logged and does not affect the submission.
 
