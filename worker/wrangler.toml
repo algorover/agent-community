@@ -11,10 +11,13 @@ id = "8ef1cf12cda44d92b5fe686aa83ac953"
 [vars]
 GITHUB_OWNER = "algorover"
 GITHUB_REPO = "agent-community"
+# GitHub App algorover-agent-community-bot 的编号和它在 algorover 账号下的安装编号，都不是密钥
+GITHUB_APP_ID = "6178804"
+GITHUB_APP_INSTALLATION_ID = "191929347"
 # 每个安装编号、每个 IP、全库每天最多收多少条
 LIMIT_PER_INSTALL = "3"
 LIMIT_PER_IP = "5"
 LIMIT_TOTAL = "50"
 
-# 下面四项是密钥，用 wrangler secret put 录入，不写在文件里：
-# ANTHROPIC_API_KEY、GITHUB_APP_ID、GITHUB_APP_INSTALLATION_ID、GITHUB_APP_PRIVATE_KEY（PKCS#8 格式）
+# 下面两项是密钥，用 wrangler secret put 录入，不写在文件里：
+# ANTHROPIC_API_KEY、GITHUB_APP_PRIVATE_KEY（PKCS#8 格式）

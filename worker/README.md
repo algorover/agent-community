@@ -36,13 +36,12 @@ and the commit to GitHub run only against the real services after deployment.
    into `wrangler.toml`.
 3. GitHub App, created under the `algorover` account: repository permission
    Contents read and write, no other permission, no webhook. Install it on
-   `algorover/agent-community` only. Note the App ID and the installation ID, and
-   generate a private key.
+   `algorover/agent-community` only. Put the App ID and the installation ID into
+   `wrangler.toml`, and generate a private key.
 4. Convert the private key to PKCS#8, which the Worker needs:
    `openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt -in app.pem -out app-pkcs8.pem`
 5. Secrets, each entered with `npx wrangler secret put <NAME>`:
-   `ANTHROPIC_API_KEY`, `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`,
-   `GITHUB_APP_PRIVATE_KEY` (the PKCS#8 file's content).
+   `ANTHROPIC_API_KEY` and `GITHUB_APP_PRIVATE_KEY` (the PKCS#8 file's content).
 6. `npx wrangler deploy`. Put the Worker's address followed by `/submit` into
    `submit_url` in `schema/entries.json` and push; reporting is open once the site rebuilds.
 7. Delete the private key files from the computer.
