@@ -1,3 +1,4 @@
+import frontMatter from "front-matter";
 import spec from "../../schema/entries.json" with { type: "json" };
 
 export const HEADINGS = spec.records.issues.headings;
@@ -9,7 +10,14 @@ export function slug(title, suffix) {
   return `${words.slice(0, 60).replace(/-+$/, "") || "report"}-${suffix}`;
 }
 
-// 把投稿拼成一条条目。字段值一律用 JSON 写法输出，YAML 能直接读，用户写的内容没法跳出字段
+// 把字段和三段正文拼成一条条目。字段值一律用 JSON 写法输出，YAML 能直接读，用户写的内容没法跳出字段
+export function render(meta, symptom, cause, fix) {
+  const block = Object.entries(meta).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("\n");
+  const body = `## ${HEADINGS[0]}\n\n${symptom.trim()}\n\n## ${HEADINGS[1]}\n\n${cause.trim()}\n\n## ${HEADINGS[2]}\n\n${fix.trim()}\n`;
+  return { text: `---\n${block}\n---\n\n${body}`, body };
+}
+
+// 用户投稿：原因和修复办法固定写「等待官方解答」
 export function compose(entry, id, day) {
   const meta = {
     id,
@@ -26,9 +34,14 @@ export function compose(entry, id, day) {
     status: "awaiting_official_answer",
     updated: day,
   };
-  const block = Object.entries(meta).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("\n");
-  const body = `## ${HEADINGS[0]}\n\n${entry.symptom.trim()}\n\n## ${HEADINGS[1]}\n\n${PENDING_CAUSE}\n\n## ${HEADINGS[2]}\n\n${PENDING_FIX}\n`;
-  return { text: `---\n${block}\n---\n\n${body}`, body };
+  return render(meta, entry.symptom, PENDING_CAUSE, PENDING_FIX);
+}
+
+// 读回一条由 render 写出的条目，取出字段和现象一段
+export function parseEntry(text) {
+  const { attributes, body } = frontMatter(text);
+  const symptom = body.split(`\n## ${HEADINGS[1]}\n`)[0].replace(`## ${HEADINGS[0]}\n`, "").trim();
+  return { meta: attributes, symptom };
 }
 
 // 库里的日期一律用中国时间

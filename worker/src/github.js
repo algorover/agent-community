@@ -27,13 +27,26 @@ async function call(url, token, method, body) {
   return response.json();
 }
 
-// 换一个只能写这一个仓库内容的短期令牌，再提交条目文件
-export async function publish(env, path, text, message) {
+// 换一个只能写这一个仓库内容的短期令牌
+export async function repoToken(env) {
   const jwt = await appJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY, new Date());
   const access = await call(`${API}/app/installations/${env.GITHUB_APP_INSTALLATION_ID}/access_tokens`, jwt, "POST", {
     repositories: [env.GITHUB_REPO],
     permissions: { contents: "write" },
   });
+  return access.token;
+}
+
+const fileUrl = (env, path) => `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}`;
+
+export async function readFile(env, token, path) {
+  const file = await call(`${fileUrl(env, path)}?ref=main`, token, "GET");
+  const bytes = Uint8Array.from(atob(file.content.replace(/\s+/g, "")), (char) => char.charCodeAt(0));
+  return { text: new TextDecoder().decode(bytes), sha: file.sha };
+}
+
+// 提交一个文件。改已有文件时要带上它当前的 sha，期间被别人改过就会失败，不会覆盖
+export async function writeFile(env, token, path, text, message, sha) {
   const content = btoa(String.fromCharCode(...new TextEncoder().encode(text)));
-  await call(`${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}`, access.token, "PUT", { message, content, branch: "main" });
+  await call(fileUrl(env, path), token, "PUT", { message, content, branch: "main", sha });
 }

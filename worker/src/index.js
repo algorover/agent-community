@@ -1,6 +1,7 @@
 import spec from "../../schema/entries.json" with { type: "json" };
 import { HEADINGS, chinaDay, compose, slug } from "./entry.js";
-import { publish } from "./github.js";
+import { answerPending } from "./answer.js";
+import { repoToken, writeFile } from "./github.js";
 import { review } from "./review.js";
 import { bodyProblems, secretProblems, submissionProblems } from "./rules.js";
 
@@ -68,7 +69,7 @@ async function submit(request, env) {
     return answer(422, { status: "rejected", categories: verdict.categories, reasons: [verdict.reason] });
   }
 
-  await publish(env, `issues/${id}.md`, text, `report: ${id}`);
+  await writeFile(env, await repoToken(env), `issues/${id}.md`, text, `report: ${id}`);
   return answer(201, { status: "published", id, page: `${spec.site.base_url}issues/${id}.html`, note: "The page appears about a minute after publishing." });
 }
 
@@ -83,5 +84,9 @@ export default {
       console.error(`intake failed: ${error.message}`);
       return answer(503, { status: "unavailable", reasons: ["review is unavailable right now; nothing was published"] });
     }
+  },
+  // 每小时一次，给等待官方解答的条目起草解答。出错会记进云函数日志，下一小时再试
+  async scheduled(event, env) {
+    await answerPending(env);
   },
 };
