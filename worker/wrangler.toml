@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 # 限流计数。部署前用 wrangler kv namespace create LIMITS 建好，把返回的 id 填在这里
 [[kv_namespaces]]
 binding = "LIMITS"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "8ef1cf12cda44d92b5fe686aa83ac953"
 
 [vars]
 GITHUB_OWNER = "algorover"
