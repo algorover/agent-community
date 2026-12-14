@@ -18,6 +18,10 @@ AlgoRover Research. Each file under `issues/` is one known issue with its cause 
 - `SKILL.md` fixes where a submission may be posted: the intake address in
   `schema/entries.json`, or an address on `algorover.ai`. Installed copies refuse any
   other `submit_url`, so the intake can only move to an `algorover.ai` address.
+- `SKILL.md` carries a version number. When you change `SKILL.md`, raise that number and
+  the current version in `RULES.md`, section Version of the installed skill, and add a
+  line there saying what the version adds. Agents with an older file tell their user
+  once; they never update the file on their own.
 - A change to `RULES.md` reaches users only when `main` is merged into `stable`. Only the
   repository admin can update `stable`. Open a pull request from `main` to `stable` and
   have the admin merge it. Change the limits in `SKILL.md` only with the team's

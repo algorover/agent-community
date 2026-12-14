@@ -3,12 +3,13 @@ import { FOLDERS, chinaDay, compose, composeExperience, slug } from "./entry.js"
 import { answerPending } from "./answer.js";
 import { createFile, repoToken } from "./github.js";
 import { notifyTeam } from "./notify.js";
-import { candidates, enqueue, findByTitle, findQueued, listKind, reconcile, record, titleKey } from "./registry.js";
+import { candidates, enqueue, findByTitle, findQueued, listKind, reconcile, record, reportedKeys, titleKey } from "./registry.js";
 import { review } from "./review.js";
 import { bodyProblems, secretProblems, submissionProblems } from "./rules.js";
 
 const MAX_BYTES = 16000;
 const DAY_SECONDS = 2 * 24 * 3600;
+const WEEK_SECONDS = 7 * 24 * 3600;
 
 function answer(status, body) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
@@ -75,6 +76,14 @@ async function submit(request, env, ctx) {
       : answer(200, { status: "duplicate", reason: "A submission with this title is already waiting for the AlgoRover team's review." });
   }
 
+  // 同一个安装编号一周内报过同一个报错码的，不再收：知识库记的是问题，不是某个用户每次运行的记录
+  const reported = reportedKeys(installId, entry);
+  const seen = await Promise.all(reported.map((key) => env.LIMITS.get(key)));
+  if (seen.some(Boolean)) {
+    return answer(200, { status: "duplicate", reason: "This install already reported this error code within the last week. One report per problem is enough." });
+  }
+  const remember = () => Promise.all(reported.map((key) => env.LIMITS.put(key, id, { expirationTtl: WEEK_SECONDS })));
+
   if (await overLimit(env, day, installId, request.headers.get("CF-Connecting-IP") ?? "unknown")) {
     return answer(429, { status: "rejected", reasons: ["daily submission limit reached; try again tomorrow"] });
   }
@@ -93,6 +102,7 @@ async function submit(request, env, ctx) {
   // PUBLISH 是 queue 时，审核通过的投稿只进内部队列，由团队看过再放进仓库；是 public 时直接发布
   if (env.PUBLISH !== "public") {
     await enqueue(env.DB, kind, id, entry.title, submissionHash, `${folder}/${id}.md`, text, now);
+    await remember();
     // 投稿已经存好，提醒在回复之后发；发不出去会记进云函数日志，不影响这次投稿
     ctx.waitUntil(notifyTeam(env, { kind, id, path: `${folder}/${id}.md`, text, entry, summary: verdict.summary_zh }));
     return answer(202, received);
@@ -101,6 +111,7 @@ async function submit(request, env, ctx) {
   // 审核期间另一份同标题的稿先写进去了
   if (!created) return sameTitle({ kind, id });
   await record(env.DB, kind, id, entry, submissionHash, now);
+  await remember();
   return answer(201, published);
 }
 
