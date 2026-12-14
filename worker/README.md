@@ -49,7 +49,14 @@ webhook address is the secret `LARK_WEBHOOK` (`npx wrangler secret put LARK_WEBH
 message that cannot be sent is logged and does not affect the submission.
 
 To publish one, review the text, save it at its `path` in the repository, run
-`sh kb check`, push, and delete the row. To drop one, delete the row.
+`sh kb check`, push, and delete the row. To drop one, add its id and a fixed outcome to
+`closed.json` in the repository, run `sh kb check`, push, and delete the row.
+
+Nobody can write back to the person who sent a submission. Their agent keeps the id the
+Worker returned and looks for it each time it reads the knowledge base: in `index.json`
+once the entry is published, in the site's `closed.json` once it is dropped. That is how
+the user hears what became of it, so a dropped submission must be listed in
+`closed.json` and not only deleted.
 
 ## Registry
 

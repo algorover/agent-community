@@ -37,6 +37,8 @@ With the skill installed, your agent offers to report a problem that is not in t
 knowledge base, or to share how one of your strategy runs went. It asks once, shows you
 the exact text first and sends it only after you agree. A review function checks every submission, and the ones
 that pass go to the AlgoRover team. Only entries the team has reviewed are published here.
+A submission carries no contact details, so your agent keeps its id and tells you, the
+next time it reads the knowledge base, when the team has answered or closed it.
 
 Experiences under `experiences/` are users' own accounts of single runs. AlgoRover has
 not verified them, past results do not predict future results, and nothing here is

@@ -206,11 +206,12 @@ test("entries that share nothing are not candidates, and any is not an error cod
 test("the team message carries the summary, the entry and the steps for the maintainer's agent", () => {
   const { text } = compose(SAMPLE.entry, "backtest-stops-abc123", "2026-12-12");
   const message = teamMessage({ kind: "issue", id: "backtest-stops-abc123", path: "issues/backtest-stops-abc123.md", text, entry: SAMPLE.entry, summary: "第二次回测几秒后停止。", waiting: 2 });
-  for (const part of ["共 2 条", "第二次回测几秒后停止。", "报错码：sample_error", "issues/backtest-stops-abc123.md", "WHERE id = 'backtest-stops-abc123'", `<entry>\n${text}</entry>`]) {
+  for (const part of ["共 2 条", "第二次回测几秒后停止。", "报错码：sample_error", "issues/backtest-stops-abc123.md", "WHERE id = 'backtest-stops-abc123'", `closed.json 里加一项 {"id": "backtest-stops-abc123", "outcome": "..."}`, `<entry>\n${text}</entry>`]) {
     assert.ok(message.includes(part), part);
   }
   const shared = teamMessage({ kind: "experience", id: "grid-notes-abc123", path: "experiences/grid-notes-abc123.md", text: "x\n", entry: { title: "Grid notes", product: ["live"], versions: "Live 0.1.1", result_type: "backtest" }, summary: "跑了一次网格回测。", waiting: 1 });
   assert.ok(shared.includes("结果类型：backtest") && shared.includes("不改写") && !shared.includes("Cause"));
+  assert.ok(shared.includes(`closed.json 里加一项 {"id": "grid-notes-abc123", "outcome": "..."}`));
 });
 
 test("dates use China time", () => {

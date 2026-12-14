@@ -27,6 +27,7 @@ TAG = re.compile(r"<[A-Za-z/!]")
 # 解析器不把这类地址当链接，会原样留在文字里，这里单独拒收
 SCHEME = re.compile(r"\b(?:javascript|data|vbscript|file):", re.IGNORECASE)
 SITE = "_site"
+CLOSED = "closed.json"
 SUMMARY_LENGTH = 300
 
 
@@ -119,8 +120,28 @@ def load(root):
     return records
 
 
-def report(records):
+def closed(root, records):
+    # 团队处理过但没有公开的投稿：只有编号和固定的处理结果，没有投稿内容
+    items = json.loads((root / CLOSED).read_text(encoding="utf-8"))
+    problems = [f"item {'.'.join(str(p) for p in error.path) or '(whole list)'}: {error.message}" for error in Draft202012Validator(SPEC["closed"]["list"]).iter_errors(items)]
+    if problems:
+        return items, problems
+    published = {record["path"][:-len(".md")] for record in records}
+    ids = [item["id"] for item in items]
+    problems += [f"{name} is listed twice" for name in sorted(set(ids)) if ids.count(name) > 1]
+    for item in items:
+        if any(path.split("/")[1] == item["id"] for path in published):
+            problems.append(f"{item['id']} is a published entry, so it is not closed")
+        if (item["outcome"] == "duplicate") != ("entry" in item):
+            problems.append(f"{item['id']}: entry goes with the outcome duplicate and with no other")
+        elif "entry" in item and item["entry"] not in published:
+            problems.append(f"{item['id']}: {item['entry']} is not a published entry")
+    return items, problems
+
+
+def report(root, records):
     problems = [f"- {record['path']}: {problem}" for record in records for problem in record["problems"]]
+    problems += [f"- {CLOSED}: {problem}" for problem in closed(root, records)[1]]
     if problems:
         print("Not accepted. Fix these first:\n" + "\n".join(problems))
     return problems
@@ -201,7 +222,7 @@ def home_page(issues, experiences):
 
 def build(root):
     records = load(root)
-    if report(records):
+    if report(root, records):
         return 1
     site, out = SPEC["site"], root / SITE
     if out.exists():
@@ -225,7 +246,9 @@ def build(root):
         "experiences": len(experiences),
     }
     # submit_url 为空表示还没开放投稿；云函数部署后把地址填进 schema/entries.json
-    index = {"name": site["name"], "notice": site["notice"], "submit_url": site["submit_url"], "counts": counts, "actions": SPEC["actions"],
+    handled = [{**item, **({"page": entries[item["entry"] + ".md"]["page"]} if "entry" in item else {})} for item in closed(root, records)[0]]
+    write(CLOSED, json.dumps({"notice": SPEC["closed"]["notice"], "outcomes": SPEC["closed"]["outcomes"], "closed": handled}, ensure_ascii=False, indent=2) + "\n")
+    index = {"name": site["name"], "notice": site["notice"], "submit_url": site["submit_url"], "closed_url": site["base_url"] + CLOSED, "counts": counts, "actions": SPEC["actions"],
              "entries": issues, "experiences_notice": SPEC["records"]["experiences"]["notice"], "experiences": experiences}
     write("index.json", json.dumps(index, ensure_ascii=False, indent=2) + "\n")
     write("llms.txt", llms_text(issues, experiences))
@@ -254,7 +277,7 @@ def main():
         return 0
     if command == "check":
         records = load(ROOT)
-        if report(records):
+        if report(ROOT, records):
             return 1
         print(f"All {len(records)} entries are valid.")
         return 0
