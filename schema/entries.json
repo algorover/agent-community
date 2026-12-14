@@ -13,6 +13,28 @@
     "https://algorover.github.io/",
     "https://github.com/algorover/"
   ],
+  "closed": {
+    "notice": "Submissions the AlgoRover team has handled without publishing them. Each line holds only the submission's id and a fixed outcome.",
+    "outcomes": {
+      "duplicate": "Already covered by the published entry named in `entry`.",
+      "unclear": "Too little detail to work out a cause or a fix.",
+      "not_algorover": "The problem lies outside AlgoRover.",
+      "not_published": "The team decided not to publish it."
+    },
+    "list": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "outcome"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "outcome": {"enum": ["duplicate", "unclear", "not_algorover", "not_published"]},
+          "entry": {"type": "string", "pattern": "^(issues|experiences)/[a-z0-9]+(-[a-z0-9]+)*$"}
+        }
+      }
+    }
+  },
   "actions": {
     "diagnose": {"tool": "algorover_runtime_diagnose", "meaning": "Read-only diagnosis of install, update and startup problems."},
     "status": {"tool": "algorover_runtime_status", "meaning": "Read the current Runtime state and progress."},

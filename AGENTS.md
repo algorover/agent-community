@@ -39,6 +39,10 @@ Only maintainers write to this repository. Pull requests from outside are not ac
   `worker/README.md`, section Internal queue. The function's body rules must stay the same as `tools/community.py`:
   add a case to `schema/vectors.json` whenever a rule changes, and run `npm test` in
   `worker/`.
+- A submission the team decides not to publish is listed in `closed.json`: its `id` and
+  one `outcome` from `closed.outcomes` in `schema/entries.json`, plus `entry` (the path of
+  the published entry, without `.md`) when the outcome is `duplicate`. No other text goes
+  in that file. The user's agent reads it to tell the user what became of the submission.
 - One shared experience is one file in `experiences/`, with the headings Setup, Result,
   Takeaway. They arrive only through the intake function and its queue, are published
   unchanged or not at all, and are always marked

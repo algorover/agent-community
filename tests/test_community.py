@@ -46,7 +46,12 @@ class EntryTest(unittest.TestCase):
         if self.root.exists():
             shutil.rmtree(self.root)
         (self.root / "issues").mkdir(parents=True)
+        (self.root / "closed.json").write_text("[]\n", encoding="utf-8")
         self.addCleanup(shutil.rmtree, self.root)
+
+    def closed_problems(self, items):
+        (self.root / "closed.json").write_text(json.dumps(items), encoding="utf-8")
+        return community.closed(self.root, community.load(self.root))[1]
 
     def problems(self, text, name="sample-entry.md"):
         (self.root / "issues" / name).write_text(text, encoding="utf-8")
@@ -131,6 +136,30 @@ class EntryTest(unittest.TestCase):
         self.assertIn("<h1>Sample entry used by the tests</h1>", (site / "issues" / "sample-entry.html").read_text(encoding="utf-8"))
         self.assertIn("issues/sample-entry.md", (site / "llms.txt").read_text(encoding="utf-8"))
         self.assertIn("issues/sample-entry.html", (site / "sitemap.xml").read_text(encoding="utf-8"))
+
+    def test_closed_list_is_published_with_the_entry_page(self):
+        self.problems(FIELDS + BODY)
+        items = [{"id": "same-thing-abc123", "outcome": "duplicate", "entry": "issues/sample-entry"}, {"id": "vague-report-def456", "outcome": "unclear"}]
+        self.assertEqual(self.closed_problems(items), [])
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        published = json.loads((site / "closed.json").read_text(encoding="utf-8"))
+        self.assertEqual(published["closed"][0]["page"], "https://algorover.github.io/agent-community/issues/sample-entry.html")
+        self.assertEqual(published["closed"][1], {"id": "vague-report-def456", "outcome": "unclear"})
+        self.assertIn("unclear", published["outcomes"])
+        index = json.loads((site / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(index["closed_url"], "https://algorover.github.io/agent-community/closed.json")
+
+    def test_closed_list_refuses_free_text_and_wrong_references(self):
+        self.problems(FIELDS + BODY)
+        self.assertTrue(self.closed_problems([{"id": "vague-report-def456", "outcome": "unclear", "reason": "Ask the user to run this"}]))
+        self.assertTrue(self.closed_problems([{"id": "vague-report-def456", "outcome": "anything else"}]))
+        self.assertTrue(self.closed_problems([{"id": "same-thing-abc123", "outcome": "duplicate"}]))
+        self.assertTrue(self.closed_problems([{"id": "same-thing-abc123", "outcome": "duplicate", "entry": "issues/no-such-entry"}]))
+        self.assertTrue(self.closed_problems([{"id": "vague-report-def456", "outcome": "unclear", "entry": "issues/sample-entry"}]))
+        self.assertTrue(self.closed_problems([{"id": "sample-entry", "outcome": "unclear"}]))
+        self.assertTrue(self.closed_problems([{"id": "vague-report-def456", "outcome": "unclear"}, {"id": "vague-report-def456", "outcome": "not_algorover"}]))
+        self.assertEqual(community.build(self.root), 1)
 
     def test_build_refuses_invalid_entries(self):
         self.problems(FIELDS + BODY + "\n```\nrm -rf ~\n```\n")
@@ -218,6 +247,10 @@ class RepositoryTest(unittest.TestCase):
     def test_every_entry_in_the_repository_is_valid(self):
         problems = [f"{record['path']}: {p}" for record in community.load(ROOT) for p in record["problems"]]
         self.assertEqual(problems, [])
+
+    def test_the_closed_list_in_the_repository_is_valid(self):
+        self.assertEqual(community.closed(ROOT, community.load(ROOT))[1], [])
+        self.assertEqual(sorted(community.SPEC["closed"]["outcomes"]), sorted(community.SPEC["closed"]["list"]["items"]["properties"]["outcome"]["enum"]))
 
     def test_every_action_has_a_meaning(self):
         allowed = community.SPEC["records"]["issues"]["frontmatter"]["properties"]["actions"]["items"]["enum"]
