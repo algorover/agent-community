@@ -1,7 +1,6 @@
 import spec from "../../schema/entries.json" with { type: "json" };
 import { FOLDERS, chinaDay, compose, composeExperience, slug } from "./entry.js";
 import { answerPending } from "./answer.js";
-import { TRANSLATE_CRON, translatePending } from "./translate.js";
 import { createFile, repoToken } from "./github.js";
 import { notifyTeam } from "./notify.js";
 import { candidates, enqueue, findByTitle, findQueued, listKind, reconcile, record, titleKey } from "./registry.js";
@@ -117,10 +116,9 @@ export default {
       return answer(503, { status: "unavailable", reasons: ["review is unavailable right now; nothing was published"] });
     }
   },
-  // 每小时两个定时：第 17 分钟照网站索引对一次登记表，再给等待官方解答的条目起草解答；第 47 分钟补译文。
+  // 每小时第 17 分钟：照网站索引对一次登记表，再给等待官方解答的条目起草解答。
   // 出错会记进云函数日志，下一小时再试
   async scheduled(event, env) {
-    if (event.cron === TRANSLATE_CRON) return translatePending(env);
     await reconcile(env, new Date());
     await answerPending(env);
   },

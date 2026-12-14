@@ -68,14 +68,8 @@ review instructions, and is committed to `experiences/<id>.md` as self-reported.
 
 - Minute 17 of every hour: reconciles the registry, then drafts answers for reports that
   wait for one, from the public AlgoRover documentation only. See `src/answer.js`.
-- Translation is switched off since 2026-12-13: the `47 * * * *` trigger is no longer in
-  `wrangler.toml`, so nothing below runs until it is added back. When it ran, minute 47
-  of every hour: translates up to 8 entries that have no current translation
-  into the languages in `schema/entries.json`. A translation is committed only when it
-  passes the body rules and keeps exactly the identifiers of the original. See
-  `src/translate.js`.
 
-Each run puts its answers or translations into one commit, so the site rebuilds once. If
+Each run puts its answers into one commit, so the site rebuilds once. If
 `main` moves during a run, files that someone else changed meanwhile are left out and
 the rest is committed on top of the new `main`.
 

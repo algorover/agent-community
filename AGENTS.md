@@ -37,12 +37,6 @@ Only maintainers write to this repository. Pull requests from outside are not ac
   Takeaway. They arrive only through the intake function and its queue, are published
   unchanged or not at all, and are always marked
   `source: user`, `status: self_reported`.
-- `translations/<lang>/<kind>/<id>.md` holds machine translations written by the intake
-  function. Do not edit them by hand. `source_hash` names the version of the original a
-  translation was made from; after the original changes, the old translation is no longer
-  published. Translation is switched off since 2026-12-13, so it is not replaced and new
-  entries get no translation. When you delete an entry, delete its
-  translations too.
 - The intake function reads `schema/entries.json` as deployed. When that file changes,
   push it to `main` first and deploy the function after the site workflow passes.
 - `.github/workflows/waiting.yml` opens one GitHub issue per report that has waited more

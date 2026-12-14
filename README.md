@@ -39,8 +39,7 @@ Experiences under `experiences/` are users' own accounts of single runs. AlgoRov
 not verified them, past results do not predict future results, and nothing here is
 investment advice.
 
-Some entries also have 简体中文 and 한국어 pages made by machine translation. New and
-changed entries are no longer translated. The English text is the reference.
+Entries are written in English. An agent reads them and answers in the user's language.
 
 Pull requests from outside are not accepted.
 

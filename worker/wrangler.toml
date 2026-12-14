@@ -3,8 +3,7 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
-# 每小时第 17 分钟对登记表并给等待官方解答的条目起草解答。
-# 机器翻译 2026-12-13 关掉了：读者是 agent，自己会翻。要恢复就把 "47 * * * *" 加回这个列表（translate.js 的 TRANSLATE_CRON）
+# 每小时第 17 分钟对登记表并给等待官方解答的条目起草解答
 [triggers]
 crons = ["17 * * * *"]
 

@@ -27,8 +27,7 @@ hold the exact error code, product, version, operating system and AI client. The
    each and use the one whose Symptom describes what the user saw.
 3. Fetch the `url` of the matching entry and read its Symptom, Cause and Fix.
 4. Tell the user which entry you used, with its `page` address and its `updated` date.
-   When the user writes in a language listed in the entry's `translations`, give that
-   page address instead; the English text stays the one you act on.
+   Entries are in English; answer the user in the language they write in.
 
 When the index cannot be fetched, say so. Do not answer from memory as if it were the
 knowledge base, and do not guess a fix.
