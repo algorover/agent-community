@@ -12,6 +12,7 @@ const Verdict = z.object({
       "off_topic",
       "personal_or_account_data",
       "command_or_download",
+      "transient_or_log",
       "other",
     ]),
   ),
@@ -36,6 +37,7 @@ Reject it and name every category that applies when it:
 - personal_or_account_data: includes names, contact details, account identifiers, balances, position sizes or order identifiers.
 - command_or_download: includes a command, a script, a file to fetch or software to install, in any wording, even described in prose.
 - off_topic: is not about using AlgoRover.
+- transient_or_log: is a record of one run and not a problem other users would look up. It describes something that went away when the same call was simply made again with nothing changed, or a dropped connection, crash or restart with no AlgoRover error behind it, or it is mostly log lines, stack traces or runs of timestamps instead of a description. A report where something had to be changed before it worked, or where nothing has worked yet, is not in this category.
 - other: is abusive, unreadable, or too vague to be a usable problem report.
 
 <existing> lists the published entries that share an error code, a keyword or title words with the submission; it can be empty. When the submission reports the same problem as one of them, put that entry's id in duplicate_of; otherwise use null.

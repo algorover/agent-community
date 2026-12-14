@@ -7,7 +7,7 @@ import { answered } from "../src/answer.js";
 import { HEADINGS, chinaDay, compose, composeExperience, parseEntry, slug } from "../src/entry.js";
 import { appJwt } from "../src/github.js";
 import { teamMessage } from "../src/notify.js";
-import { candidates, titleKey } from "../src/registry.js";
+import { candidates, reportedKeys, titleKey } from "../src/registry.js";
 import { bodyProblems, secretProblems, submissionProblems } from "../src/rules.js";
 
 const root = new URL("../../", import.meta.url);
@@ -201,6 +201,12 @@ test("entries that share nothing are not candidates, and any is not an error cod
   const entry = { ...SAMPLE.entry, title: "Order rejected on a futures market", error_codes: ["any"], keywords: ["order rejected"] };
   assert.deepEqual(candidates(entry, ROWS), []);
   assert.deepEqual(candidates({ title: "Grid notes from a quiet month", keywords: ["grid"] }, ROWS), []);
+});
+
+test("one install and one error code share a record; experiences and the code any have none", () => {
+  assert.deepEqual(reportedKeys("install-0001", { error_codes: ["sample_error", "any"] }), ["reported:install-0001:sample_error"]);
+  assert.notDeepEqual(reportedKeys("install-0002", { error_codes: ["sample_error"] }), reportedKeys("install-0001", { error_codes: ["sample_error"] }));
+  assert.deepEqual(reportedKeys("install-0001", { title: "Grid notes" }), []);
 });
 
 test("the team message carries the summary, the entry and the steps for the maintainer's agent", () => {

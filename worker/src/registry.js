@@ -21,6 +21,11 @@ function shared(left, right) {
   return count;
 }
 
+// 「这个安装编号报过这个报错码」的记录名。经验分享没有报错码，不受这一条限制
+export function reportedKeys(installId, entry) {
+  return (entry.error_codes ?? []).filter((code) => code !== "any").map((code) => `reported:${installId}:${code}`);
+}
+
 // 从登记表里挑出可能和这份投稿重复的条目：报错码相同、关键词相同，或标题里有两个以上相同的词。
 // 模型只在这些候选里判断是否重复，审核费用不随条目总数增长
 export function candidates(entry, rows) {

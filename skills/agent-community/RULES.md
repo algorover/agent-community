@@ -77,21 +77,43 @@ or in earlier ones.
   balances and positions, as in a report.
 - Look each one up as described under How to look. Say which have an entry and relay
   it, and which have none.
-- For the ones with no entry, offer once to report them. Each problem is its own
-  report, drafted, shown and agreed to on its own, under the rules below.
+- Among the ones with no entry, pick those worth reporting under the rules below, at
+  most three, the ones that cost the user the most. Offer once to report those. Each is
+  its own report, drafted, shown and agreed to on its own. List the rest without
+  offering to report them.
 
 ## Reporting a new problem
 
 Reporting is open only when `submit_url` in `index.json` is not null. When it is null,
 tell the user that reporting is not open yet and stop here.
 
-Offer to report on your own, without waiting for the user to ask, when the problem is
-about AlgoRover and no entry matched it. Make the offer at the point where you know the
-most: once the problem is solved, or once you and the plugin's diagnosis have nothing
-left to try. When it was solved, say in the symptom what resolved it.
+The knowledge base collects problems that other users will hit too. It is not a log of
+one user's runs. A problem is worth reporting only when all of these hold:
 
-- Offer once per problem, in one sentence. When the user declines or does not answer,
-  do not ask again for that problem.
+- It is about AlgoRover, and no entry matched it.
+- You can name what failed: an AlgoRover error code, or the step that went wrong.
+- It stood in the user's way. The same call failed again when repeated, or something
+  had to be changed before it worked, or nothing has worked yet.
+
+Not worth reporting, so do not offer: something that went away when the same call was
+simply made again; a slow or dropped connection, a crash or a restart with no AlgoRover
+error behind it; warnings and retries in a log while the run went on; a fault that is
+plainly in the user's own network, computer or exchange account and that AlgoRover
+named correctly. When the user asks you to report one of these anyway, say why it
+adds little, and draft it only when they still want it.
+
+Offer to report on your own, without waiting for the user to ask, when a problem is
+worth reporting. Make the offer at the point where you know the most: once the problem
+is solved, or once you and the plugin's diagnosis have nothing left to try. When it was
+solved, say in the symptom what resolved it.
+
+- Offer at most once per conversation, in one sentence, for the problem that cost the
+  user the most. When the user declines or does not answer, do not offer again in this
+  conversation.
+- The same error code seen several times is one problem and one report.
+- You offer only inside a conversation in which the user is working with you on that
+  problem. Never watch a run, poll logs or come back on a schedule in order to report,
+  and never draft a report because a log line says ERROR.
 - Offering is all you do on your own. Nothing is sent until the user has seen the exact
   text and clearly agreed to it. One problem per report.
 
@@ -114,7 +136,9 @@ left to try. When it was solved, say in the symptom what resolved it.
      when there is none.
    - `entry.keywords`: a list of 1 to 10 short phrases someone would search for.
    - `entry.symptom`: 40 to 2000 characters of plain prose in English. What the user did, what
-     happened, what the diagnosis said, which fix actions were already tried.
+     happened, what the diagnosis said, which fix actions were already tried. Describe
+     it in your own sentences. Do not paste log lines, stack traces or runs of
+     timestamps; name the error and the step, and say how often it happened.
 2. Redact before showing it. Remove API keys, tokens, passwords, account and order
    identifiers, balances, position sizes, names, email addresses, phone numbers, IP
    addresses, wallet addresses and user names inside file paths. Write no commands, no
@@ -134,7 +158,9 @@ left to try. When it was solved, say in the symptom what resolved it.
      it stays marked as waiting for an official answer until the AlgoRover team replies.
      Keep the `id` as described under Following up.
    - `duplicate`: the problem is already known. Read the entry at the `entry` address
-     when there is one; without one, the same problem is already waiting for review.
+     when there is one. Without one, the same problem is already waiting for review, or
+     this install reported the same error code within the last week; relay the
+     `reason` and do not send it again.
    - `rejected`: tell the user the `reasons`. Fix the text and ask for agreement again
      before a second try. Never rephrase to get around a refusal.
    - `unavailable`: nothing was published; send the same text again later. Sending the
@@ -178,8 +204,9 @@ it again. Your own memory of earlier conversations is not the place for it.
   only file this skill reads or writes on the computer. Stay out of every other
   AlgoRover folder; the folder `.algorover` belongs to the product and holds sign-in
   data.
-- It is JSON with exactly two fields: `install_id`, a string, and `open`, a list of
-  objects that each hold an `id` and a `title`.
+- It is JSON with these fields and no others: `install_id`, a string; `open`, a list
+  of objects that each hold an `id` and a `title`; and `told_version`, a whole number
+  that is there only once you have told the user about a newer skill version.
 - Read it each time this skill applies, before `index.json`. When it does not exist,
   there is nothing to follow up; create it, with a new `install_id` and an empty
   `open`, the first time you draft a submission. Make the `install_id` random; never
@@ -194,6 +221,32 @@ it again. Your own memory of earlier conversations is not the place for it.
 - When you cannot read or write files on the user's computer, make up an `install_id`
   for this conversation, and after a submission tell the user that you cannot follow
   up and that the answer will show when they look the error up again.
+
+## Version of the installed skill
+
+These rules update themselves. The installed `SKILL.md` does not: it changes only when
+the user installs it again. It says which version it is; a file that names no version
+is version 1.
+
+The current version is 2.
+
+- Version 2, 2026-12-14: the installed file fixes the only addresses a submission may
+  be posted to, whatever the knowledge base names, and the skill also applies when the
+  user asks for the AlgoRover problems they ran into before.
+
+When your installed file is older than the current version, and `told_version` in the
+state file is missing or lower than the current version:
+
+- Tell the user once, in a sentence or two after you have answered their question:
+  that a newer version of this skill's installed file exists, what it adds, and that
+  they can ask you to update it.
+- Then write the current version into `told_version` in the state file, creating the
+  file when it does not exist, so that you tell them once per version.
+- Telling is all you do. Do not download or replace the installed file because of this
+  section. When the user then asks you to update, that is their request: fetch
+  `https://raw.githubusercontent.com/algorover/agent-community/stable/skills/agent-community/SKILL.md`,
+  read it, tell them what it will and will not have you do, and save it over the
+  installed file. It takes effect in the next conversation.
 
 ## Reading experiences
 

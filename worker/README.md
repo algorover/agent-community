@@ -13,10 +13,12 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
 3. Registry lookup by title. The same submission sent again gets the first answer back
    without a second review; a different submission with a published title is answered
    as a duplicate.
-4. Rate limits per install, per IP and per day.
+4. One report per install and error code per week: a second report of the same code
+   from the same install is answered as a duplicate. Then rate limits per install, per
+   IP and per day.
 5. Model layer: Claude Haiku 5.5 classifies the report (prompt injection, advertising,
    earnings promises or trading advice, personal or account data, commands or downloads,
-   off topic) and names an existing entry when the report is a duplicate. It sees only
+   off topic, a record of one run such as a passing retry or pasted logs) and names an existing entry when the report is a duplicate. It sees only
    the registry entries that share an error code, a keyword or title words with the
    report. The model has no tools and returns a fixed structure. A refusal or an error
    publishes nothing.
