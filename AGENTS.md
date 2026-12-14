@@ -40,7 +40,8 @@ Only maintainers write to this repository. Pull requests from outside are not ac
 - `translations/<lang>/<kind>/<id>.md` holds machine translations written by the intake
   function. Do not edit them by hand. `source_hash` names the version of the original a
   translation was made from; after the original changes, the old translation is no longer
-  published and is replaced within the hour. When you delete an entry, delete its
+  published. Translation is switched off since 2026-12-13, so it is not replaced and new
+  entries get no translation. When you delete an entry, delete its
   translations too.
 - The intake function reads `schema/entries.json` as deployed. When that file changes,
   push it to `main` first and deploy the function after the site workflow passes.
