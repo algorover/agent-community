@@ -1,5 +1,6 @@
 import argparse
 import datetime
+import hashlib
 import html
 import json
 import re
@@ -27,6 +28,11 @@ TAG = re.compile(r"<[A-Za-z/!]")
 # 解析器不把这类地址当链接，会原样留在文字里，这里单独拒收
 SCHEME = re.compile(r"\b(?:javascript|data|vbscript|file):", re.IGNORECASE)
 SITE = "_site"
+BUNDLE = "_bundle"
+SKILL = "skills/agent-community"
+# SKILL.md 里说明安装方式的那一行：单独安装的一份和随 AlgoRover 插件发的一份只差这一行
+STANDALONE = "This copy was installed on its own."
+BUNDLED = "This copy is part of the AlgoRover plugin and is updated only with that plugin."
 CLOSED = "closed.json"
 SUMMARY_LENGTH = 300
 
@@ -262,9 +268,37 @@ def build(root):
     return 0
 
 
+def bundled_skill(text):
+    # 单独安装的 SKILL.md 换成随插件发的写法。那一行必须恰好出现一次，否则不生成
+    if text.count(STANDALONE) != 1:
+        raise ValueError(f"SKILL.md must hold this line exactly once: {STANDALONE}")
+    return text.replace(STANDALONE, BUNDLED)
+
+
+def bundle(root):
+    # 生成随 AlgoRover 插件发的 skill 目录：改过安装方式的 SKILL.md，加上当前的 RULES.md（拉不到在线规则时用）
+    if report(root, load(root)):
+        return 1
+    source = root / SKILL
+    try:
+        files = {"SKILL.md": bundled_skill((source / "SKILL.md").read_text(encoding="utf-8")).encode("utf-8"), "RULES.md": (source / "RULES.md").read_bytes()}
+    except ValueError as error:
+        print(f"Not bundled. {error}")
+        return 1
+    out = root / BUNDLE / "agent-community"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    for name, data in files.items():
+        (out / name).write_bytes(data)
+        print(f"sha256:{hashlib.sha256(data).hexdigest()}  {name}")
+    print(f"Bundled the skill into {out}")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="AlgoRover agent community tools")
-    parser.add_argument("command", choices=["check", "build", "waiting"])
+    parser.add_argument("command", choices=["check", "build", "waiting", "bundle"])
     command = parser.parse_args().command
     if command == "waiting":
         # 等待官方解答超过一天的条目：自动解答每小时试一次，过了一天还在等的要人来答
@@ -281,6 +315,8 @@ def main():
             return 1
         print(f"All {len(records)} entries are valid.")
         return 0
+    if command == "bundle":
+        return bundle(ROOT)
     return build(ROOT)
 
 

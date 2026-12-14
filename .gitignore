@@ -1,5 +1,6 @@
 .venv/
 _site/
+_bundle/
 .work/
 __pycache__/
 .DS_Store

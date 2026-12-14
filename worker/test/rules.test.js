@@ -45,6 +45,11 @@ test("a submission without consent is refused", () => {
   assert.notDeepEqual(submissionProblems({ ...SAMPLE, consent: { agreed: false } }), []);
 });
 
+test("a dry run is a submission with one more field, and only true is accepted", () => {
+  assert.deepEqual(submissionProblems({ ...SAMPLE, dry_run: true }), []);
+  assert.notDeepEqual(submissionProblems({ ...SAMPLE, dry_run: false }), []);
+});
+
 test("a submission with an unknown field is refused", () => {
   assert.notDeepEqual(submissionProblems({ ...SAMPLE, entry: { ...SAMPLE.entry, command: "reboot" } }), []);
 });
@@ -59,6 +64,8 @@ const SECRET_CASES = [
   ["API key", "my key is sk-abcdefghijklmnopqrstuvwx"],
   ["exchange key", "key 9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928 was used"],
   ["GitHub token", "token ghp_abcdefghijklmnopqrstuvwxyz0123456789"],
+  ["key with a prefix", "the key bg_0123456789abcdef0123456789abcdef was rejected"],
+  ["key written with hyphens", "the key a1b2c3d4-e5f6-7890-abcd-ef1234567890 was rejected"],
   ["private key", "-----BEGIN RSA PRIVATE KEY-----"],
   ["email", "write to someone@example.com"],
   ["phone", "call +8613800138000"],
@@ -146,6 +153,10 @@ const EXPERIENCE_HEADINGS = ["Setup", "Result", "Takeaway"];
 
 test("an experience passes the field check", () => {
   assert.deepEqual(submissionProblems(EXPERIENCE), []);
+});
+
+test("an experience can be sent as a dry run", () => {
+  assert.deepEqual(submissionProblems({ ...EXPERIENCE, dry_run: true }), []);
 });
 
 test("an experience cannot carry issue fields or choose its status", () => {

@@ -31,6 +31,9 @@ install it once: it reads the current rules from this repository each time, and 
 the limits those rules cannot change (no system commands, no installs, no trading
 actions, nothing sent without your agreement).
 
+If your AlgoRover plugin already lists a skill named `agent-community`, there is nothing
+to install: it came with the plugin and is updated with it.
+
 ## Contributing
 
 With the skill installed, your agent offers to report a problem that is not in the

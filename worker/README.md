@@ -7,7 +7,7 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
 
 1. Field check: only the fields in the submission schema are accepted, and the user's
    agreement must be present.
-2. Rule layer: refuses keys and tokens, email addresses, phone numbers, IP addresses,
+2. Rule layer: refuses keys and tokens (also keys with a prefix or written with hyphens, which is the form of some account and order identifiers too), email addresses, phone numbers, IP addresses,
    wallet addresses, paths with user names, code blocks, commands in inline code, images,
    HTML and links outside AlgoRover's own pages.
 3. Registry lookup by title. The same submission sent again gets the first answer back
@@ -32,6 +32,15 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
 The id is the title's slug plus the first six hex digits of the SHA-256 of the lowercased
 title, so one title is always one file. GitHub refuses to create a file that exists, which
 settles two submissions with the same title arriving together.
+
+## Dry run
+
+To test the function without adding to the queue, send a normal submission with one more
+top-level field, `"dry_run": true`. It goes through every step above, the model review
+included, and counts towards the daily limits. A submission that passes is answered with
+`{"status": "dry_run"}`; it is not stored, not published, the team is not notified and the
+install is not remembered as having reported that error code. A submission that fails is
+answered as usual. Users' agents never send this field.
 
 ## Internal queue
 

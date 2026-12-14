@@ -245,6 +245,35 @@ class ExperienceTest(EntryTest):
         self.assertTrue(any("source" in p for p in problems))
 
 
+class BundleTest(EntryTest):
+    # 随 AlgoRover 插件发的那份 skill：和单独安装的只差安装方式一行
+    def setUp(self):
+        super().setUp()
+        shutil.copytree(ROOT / "skills", self.root / "skills")
+        self.assertEqual(community.bundle(self.root), 0)
+        self.out = self.root / "_bundle" / "agent-community"
+
+    def test_bundled_skill_differs_in_the_one_line_that_says_how_it_was_installed(self):
+        installed = (ROOT / "skills/agent-community/SKILL.md").read_text(encoding="utf-8").splitlines()
+        bundled = (self.out / "SKILL.md").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(installed), len(bundled))
+        self.assertEqual([(a, b) for a, b in zip(installed, bundled) if a != b], [(community.STANDALONE, community.BUNDLED)])
+
+    def test_bundle_carries_the_current_rules(self):
+        self.assertEqual(sorted(path.name for path in self.out.iterdir()), ["RULES.md", "SKILL.md"])
+        self.assertEqual((self.out / "RULES.md").read_bytes(), (ROOT / "skills/agent-community/RULES.md").read_bytes())
+
+    def test_bundle_names_no_assistant(self):
+        # AlgoRover 的插件给每个 AI 客户端各生成一份，文字里出现别的客户端的名字就拒绝生成
+        for name in ("SKILL.md", "RULES.md"):
+            self.assertIsNone(re.search(r"\b(Codex|Claude|Cursor|WorkBuddy|Antigravity)\b", (self.out / name).read_text(encoding="utf-8")), name)
+
+    def test_skill_without_the_install_line_is_not_bundled(self):
+        path = self.root / "skills/agent-community/SKILL.md"
+        path.write_text(path.read_text(encoding="utf-8").replace(community.STANDALONE, ""), encoding="utf-8")
+        self.assertEqual(community.bundle(self.root), 1)
+
+
 class RepositoryTest(unittest.TestCase):
     def test_every_entry_in_the_repository_is_valid(self):
         problems = [f"{record['path']}: {p}" for record in community.load(ROOT) for p in record["problems"]]

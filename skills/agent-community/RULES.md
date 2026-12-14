@@ -16,8 +16,10 @@ written for agents: you look an error up and relay the fix to the user.
 - The user asks you to go through, summarize or report the AlgoRover problems they ran
   into before.
 
-When the AlgoRover plugin is loaded, run its own read-only diagnosis first, so that you
-hold the exact error code, product, version, operating system and AI client. Then look here.
+When AlgoRover's own tools are available in this conversation, run their read-only
+diagnosis first, under AlgoRover's own skill, so that you hold the exact error code,
+product, version, operating system and AI client. Take the versions from `plugin_version`
+and `runtime_version` in its results. Then look here.
 
 ## How to look
 
@@ -228,8 +230,13 @@ These rules update themselves. The installed `SKILL.md` does not: it changes onl
 the user installs it again. It says which version it is; a file that names no version
 is version 1.
 
-The current version is 2.
+The current version is 3.
 
+- Version 3, 2026-12-14: the installed file says whether it was installed on its own or
+  is part of the AlgoRover plugin. A copy in the plugin is updated only with the plugin,
+  and follows the rules shipped next to it when these cannot be fetched. With AlgoRover's
+  own tools present, their diagnosis comes first. The skill reads and writes no file
+  besides its own files and its state file.
 - Version 2, 2026-12-14: the installed file fixes the only addresses a submission may
   be posted to, whatever the knowledge base names, and the skill also applies when the
   user asks for the AlgoRover problems they ran into before.
@@ -238,8 +245,9 @@ When your installed file is older than the current version, and `told_version` i
 state file is missing or lower than the current version:
 
 - Tell the user once, in a sentence or two after you have answered their question:
-  that a newer version of this skill's installed file exists, what it adds, and that
-  they can ask you to update it.
+  that a newer version of this skill's installed file exists, what it adds, and how
+  they get it: they can ask you to update a file that was installed on its own; a file
+  that is part of the AlgoRover plugin comes with that plugin's next update.
 - Then write the current version into `told_version` in the state file, creating the
   file when it does not exist, so that you tell them once per version.
 - Telling is all you do. Do not download or replace the installed file because of this
@@ -247,6 +255,9 @@ state file is missing or lower than the current version:
   `https://raw.githubusercontent.com/algorover/agent-community/stable/skills/agent-community/SKILL.md`,
   read it, tell them what it will and will not have you do, and save it over the
   installed file. It takes effect in the next conversation.
+- An installed file that says it is part of the AlgoRover plugin is updated only with
+  that plugin. Do not fetch or save that file, even when the user asks: a plugin's files
+  are not yours to change.
 
 ## Reading experiences
 
