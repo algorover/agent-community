@@ -3,6 +3,7 @@ import shutil
 import sys
 import unittest
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -251,6 +252,13 @@ class RepositoryTest(unittest.TestCase):
     def test_the_closed_list_in_the_repository_is_valid(self):
         self.assertEqual(community.closed(ROOT, community.load(ROOT))[1], [])
         self.assertEqual(sorted(community.SPEC["closed"]["outcomes"]), sorted(community.SPEC["closed"]["list"]["items"]["properties"]["outcome"]["enum"]))
+
+    def test_installed_skills_accept_the_submit_address(self):
+        # 用户装的 SKILL.md 只往写死的地址或 algorover.ai 下的地址投稿，改了地址要先过这一条
+        address = urlsplit(community.SPEC["site"]["submit_url"])
+        pinned = f"`{address.geturl()}`" in (ROOT / "skills/agent-community/SKILL.md").read_text(encoding="utf-8")
+        official = address.scheme == "https" and (address.hostname == "algorover.ai" or address.hostname.endswith(".algorover.ai"))
+        self.assertTrue(pinned or official)
 
     def test_every_action_has_a_meaning(self):
         allowed = community.SPEC["records"]["issues"]["frontmatter"]["properties"]["actions"]["items"]["enum"]
