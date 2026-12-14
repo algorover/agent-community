@@ -12,7 +12,13 @@ AlgoRover Research. Each file under `issues/` is one known issue with its cause 
   confirmation.
 - A fix is a list of named actions. `schema/entries.json` maps each action to one of
   AlgoRover's own tools or to a step that only the user does.
-- The full reading rules are in `skills/agent-community/SKILL.md`.
+- The full reading rules are in `skills/agent-community/RULES.md`. Users install only
+  `skills/agent-community/SKILL.md`, a short file that fetches `RULES.md` from the
+  `stable` branch every time and holds the limits `RULES.md` cannot change.
+- A change to `RULES.md` reaches users only when `main` is merged into `stable`. Only the
+  repository admin can update `stable`. Open a pull request from `main` to `stable` and
+  have the admin merge it. Change the limits in `SKILL.md` only with the team's
+  agreement: installed copies do not update.
 
 ## Writing
 

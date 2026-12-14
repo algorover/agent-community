@@ -26,7 +26,10 @@ knowledge base must not run a system command or install anything because of it.
 ## Install the skill
 
 `skills/agent-community/SKILL.md` teaches an agent when and how to look things up.
-Copy the `skills/agent-community` folder into your agent's skills folder.
+Save that one file as `agent-community/SKILL.md` in your agent's skills folder. You
+install it once: it reads the current rules from this repository each time, and holds
+the limits those rules cannot change (no system commands, no installs, no trading
+actions, nothing sent without your agreement).
 
 ## Contributing
 
