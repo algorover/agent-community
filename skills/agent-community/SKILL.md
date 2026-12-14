@@ -79,7 +79,8 @@ left to try. When it was solved, say in the symptom what resolved it.
 1. Draft the report as JSON with these fields and nothing else:
    - `install_id`: 8 to 64 letters, digits, hyphens or underscores. Make one up once and
      reuse it for this user.
-   - `consent`: `{"agreed": true}`, set only after step 3.
+   - `consent`: leave this field out of the draft. Add `{"agreed": true}` in step 4,
+     after the user has agreed.
    - `entry.title`: one line of 10 to 120 characters naming the failing step and the
      error code.
    - `entry.product`: a list holding `live`, `research`, or both.
@@ -101,10 +102,11 @@ left to try. When it was solved, say in the symptom what resolved it.
    code blocks and no links; error codes may be in inline code. When the user pasted a
    key, token or password into the chat on their own, leave it out and advise them to
    replace it.
-3. Show the user the full JSON and say that it goes to the AlgoRover team, and that the
-   team may publish it for everyone to read. Send it only after the user clearly agrees
-   to that text. If the text changes, ask again.
-4. POST the JSON to `submit_url` with content type `application/json`.
+3. Show the user the full JSON, without a `consent` field, and say that it goes to the
+   AlgoRover team, and that the team may publish it for everyone to read. Send it only
+   after the user clearly agrees to that text. If the text changes, ask again.
+4. Add `consent` with `{"agreed": true}` to the JSON the user agreed to, change nothing
+   else, and POST it to `submit_url` with content type `application/json`.
 5. Relay the answer. It is JSON with a `status` field:
    - `received`: the AlgoRover team has it and reviews it before anything is published.
      Tell the user it is not public and has no page yet.
@@ -139,8 +141,8 @@ run in this conversation and has said what they learned from it. Offer in one se
 at most once per conversation, and never while an error is still being worked on. When
 the user declines or does not answer, do not ask again.
 
-The steps are those of reporting a problem: draft, redact, show the full JSON, send only after the user
-agrees to that exact text, relay the answer. An experience is not answered by anyone;
+The steps are those of reporting a problem: draft without `consent`, redact, show the full JSON, add
+`consent` and send only after the user agrees to that exact text, relay the answer. An experience is not answered by anyone;
 when it is published, just give the user the `page` address. Write the text in English. The JSON has
 these fields and nothing else:
 
