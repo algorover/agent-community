@@ -46,14 +46,32 @@ ${(issue ? issueSteps : experienceSteps)(id, path)}
 ${text}</entry>`;
 }
 
+// 经验分享过审后直接公开时发的短消息：只告诉群里有人分享了什么，不需要谁处理
+export function publishedMessage({ entry, summary, page }) {
+  return `【agent社群】有用户分享了一条经验，已公开
+
+${summary}
+
+标题：${entry.title}
+${page}`;
+}
+
 // LARK_WEBHOOK 是群里自定义机器人的地址，按密钥录入
-export async function notifyTeam(env, message) {
-  const { waiting } = await env.DB.prepare("SELECT count(*) AS waiting FROM queue").first();
+async function send(env, text) {
   const response = await fetch(env.LARK_WEBHOOK, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ msg_type: "text", content: { text: teamMessage({ ...message, waiting }) } }),
+    body: JSON.stringify({ msg_type: "text", content: { text } }),
   });
   const result = await response.json();
   if (!response.ok || result.code !== 0) throw new Error(`Lark answered ${response.status} code ${result.code}`);
+}
+
+export async function notifyTeam(env, message) {
+  const { waiting } = await env.DB.prepare("SELECT count(*) AS waiting FROM queue").first();
+  await send(env, teamMessage({ ...message, waiting }));
+}
+
+export async function notifyPublished(env, message) {
+  await send(env, publishedMessage(message));
 }

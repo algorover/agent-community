@@ -2,7 +2,7 @@ import spec from "../../schema/entries.json" with { type: "json" };
 import { FOLDERS, chinaDay, compose, composeExperience, slug } from "./entry.js";
 import { answerPending } from "./answer.js";
 import { createFile, repoToken } from "./github.js";
-import { notifyTeam } from "./notify.js";
+import { notifyPublished, notifyTeam } from "./notify.js";
 import { candidates, enqueue, findByTitle, findQueued, listKind, reconcile, record, reportedKeys, titleKey } from "./registry.js";
 import { review } from "./review.js";
 import { bodyProblems, secretProblems, submissionProblems } from "./rules.js";
@@ -124,6 +124,8 @@ async function submit(request, env, ctx) {
   if (!created) return sameTitle({ kind, id });
   await record(env.DB, kind, id, entry, submissionHash, now);
   await remember();
+  // 经验已经公开，群里的短消息在回复之后发；发不出去会记进云函数日志，不影响这次投稿
+  if (kind === "experience") ctx.waitUntil(notifyPublished(env, { entry, summary: verdict.summary_zh, page: published.page }));
   return answer(201, published);
 }
 

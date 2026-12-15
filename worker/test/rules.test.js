@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { answered } from "../src/answer.js";
 import { HEADINGS, chinaDay, compose, composeExperience, parseEntry, slug } from "../src/entry.js";
 import { appJwt } from "../src/github.js";
-import { teamMessage } from "../src/notify.js";
+import { publishedMessage, teamMessage } from "../src/notify.js";
 import { candidates, reportedKeys, titleKey } from "../src/registry.js";
 import { bodyProblems, secretProblems, submissionProblems } from "../src/rules.js";
 
@@ -239,6 +239,14 @@ test("the team message carries the summary, the entry and the steps for the main
   const shared = teamMessage({ kind: "experience", id: "grid-notes-abc123", path: "experiences/grid-notes-abc123.md", text: "x\n", entry: { title: "Grid notes", product: ["live"], versions: "Live 0.1.1", result_type: "backtest" }, summary: "跑了一次网格回测。", waiting: 1 });
   assert.ok(shared.includes("结果类型：backtest") && shared.includes("不改写") && !shared.includes("Cause"));
   assert.ok(shared.includes(`closed.json 里加一项 {"id": "grid-notes-abc123", "outcome": "..."}`));
+});
+
+test("the message for a published experience is short and links the page", () => {
+  const message = publishedMessage({ entry: { title: "Grid notes" }, summary: "跑了一次网格回测。", page: "https://algorover.github.io/agent-community/experiences/grid-notes-abc123.html" });
+  for (const part of ["有用户分享了一条经验，已公开", "跑了一次网格回测。", "标题：Grid notes", "experiences/grid-notes-abc123.html"]) {
+    assert.ok(message.includes(part), part);
+  }
+  assert.ok(!message.includes("<entry>") && message.split("\n").length <= 6);
 });
 
 test("dates use China time", () => {

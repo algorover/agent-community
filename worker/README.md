@@ -31,8 +31,9 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
 
 Experiences follow their own switch, `PUBLISH_EXPERIENCES`, with the same two values. It
 is `public` for now: an experience that passes the review is committed to
-`experiences/<id>.md` at once and the answer is `published`. Problem reports still go
-to the queue.
+`experiences/<id>.md` at once and the answer is `published`. The team's Lark group gets
+a short message with the review's summary, the title and the page address. Problem
+reports still go to the queue.
 
 The id is the title's slug plus the first six hex digits of the SHA-256 of the lowercased
 title, so one title is always one file. GitHub refuses to create a file that exists, which
