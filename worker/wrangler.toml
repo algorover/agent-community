@@ -2,25 +2,32 @@ name = "agent-community-intake"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
+# 部署在管 algorover.ai 域名的那个 Cloudflare 账号（Dev@onecrewai.io），收稿地址是
+# https://community.algorover.ai/submit。旧地址 agent-community-intake.river-fan.workers.dev
+# 在另一个账号里，只做转发，见 forwarder/
+account_id = "2954c7c193dcf822c7aaf911153c7e91"
+workers_dev = false
+routes = [{ pattern = "community.algorover.ai", custom_domain = true }]
 
 # 保存云函数日志，事后能查到「审核不可用」的原因。日志里只有出错原因，不含投稿原文
 [observability]
 enabled = true
 
-# 每小时第 17 分钟对登记表并给等待官方解答的条目起草解答
+# 这个账号的定时任务名额（免费版 5 个）已被别的云函数用满，这里不设定时。
+# 每小时的工作由 forwarder/ 在旧账号里按点请求 /hourly 来触发
 [triggers]
-crons = ["17 * * * *"]
+crons = []
 
 # 限流计数和「答不了」的记录。部署前用 wrangler kv namespace create LIMITS 建好，把返回的 id 填在这里
 [[kv_namespaces]]
 binding = "LIMITS"
-id = "8ef1cf12cda44d92b5fe686aa83ac953"
+id = "3f6ea04f0b2848d09f169e0df70b7a55"
 
 # 条目登记表，查重和识别重发用。用 wrangler d1 create agent-community 建库，再用 schema.sql 建表
 [[d1_databases]]
 binding = "DB"
 database_name = "agent-community"
-database_id = "8f32a0d1-def0-42ea-8eb5-c40fde758219"
+database_id = "1ed5ba7b-87e9-4e3b-a34b-3be034eeebd7"
 
 [vars]
 # queue：审核通过的投稿只进内部队列（D1 的 queue 表），团队看过再放进仓库。public：审核通过直接发布

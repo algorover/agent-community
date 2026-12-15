@@ -48,13 +48,14 @@ export function composeExperience(entry, id, day) {
     versions: entry.versions,
     exchanges: entry.exchanges ?? [],
     strategy: entry.strategy ?? "",
+    method: entry.method,
     keywords: entry.keywords,
     result_type: entry.result_type,
     source: "user",
     status: "self_reported",
     updated: day,
   };
-  return render(meta, spec.records.experiences.headings, [entry.setup, entry.result, entry.takeaway]);
+  return render(meta, spec.records.experiences.headings, [entry.setup, entry.path, entry.dropped, entry.result, entry.takeaway]);
 }
 
 // 读回一条由 render 写出的条目：字段，以及按小标题切开的各段正文

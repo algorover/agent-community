@@ -33,6 +33,14 @@ async function overLimit(env, day, installId, ip) {
   return false;
 }
 
+// 旧地址（workers.dev）只做转发。带着共用密钥来的请求，用户的 IP 在它附的请求头里；
+// 其他请求一律用 Cloudflare 给的 IP，别人自己写这个请求头不起作用
+function clientIp(request, env) {
+  const key = request.headers.get("X-Intake-Forward-Key");
+  if (env.FORWARD_KEY && key === env.FORWARD_KEY) return request.headers.get("X-Intake-Client-IP") ?? "unknown";
+  return request.headers.get("CF-Connecting-IP") ?? "unknown";
+}
+
 async function submit(request, env, ctx) {
   const raw = await request.text();
   if (raw.length > MAX_BYTES) return answer(413, { status: "rejected", reasons: ["submission is too large"] });
@@ -84,7 +92,7 @@ async function submit(request, env, ctx) {
   }
   const remember = () => Promise.all(reported.map((key) => env.LIMITS.put(key, id, { expirationTtl: WEEK_SECONDS })));
 
-  if (await overLimit(env, day, installId, request.headers.get("CF-Connecting-IP") ?? "unknown")) {
+  if (await overLimit(env, day, installId, clientIp(request, env))) {
     return answer(429, { status: "rejected", reasons: ["daily submission limit reached; try again tomorrow"] });
   }
 
@@ -121,6 +129,12 @@ async function submit(request, env, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
+    // 每小时的定时工作由旧账号里的转发云函数按点来叫（这个账号的定时任务名额已满），凭共用密钥放行
+    if (request.method === "POST" && pathname === "/hourly") {
+      if (!env.FORWARD_KEY || request.headers.get("X-Intake-Forward-Key") !== env.FORWARD_KEY) return answer(404, { status: "not_found" });
+      await hourly(env);
+      return answer(200, { status: "done" });
+    }
     if (request.method !== "POST" || pathname !== "/submit") return answer(404, { status: "not_found" });
     // 审核或发布中途出错时不发布任何内容，对外只说暂时不可用；原因记在云函数自己的日志里，不含投稿原文
     try {
@@ -130,10 +144,11 @@ export default {
       return answer(503, { status: "unavailable", reasons: ["review is unavailable right now; nothing was published"] });
     }
   },
-  // 每小时第 17 分钟：照网站索引对一次登记表，再给等待官方解答的条目起草解答。
-  // 出错会记进云函数日志，下一小时再试
-  async scheduled(event, env) {
-    await reconcile(env, new Date());
-    await answerPending(env);
-  },
 };
+
+// 每小时一次：照网站索引对一次登记表，再给等待官方解答的条目起草解答。
+// 出错会记进云函数日志，下一小时再试
+async function hourly(env) {
+  await reconcile(env, new Date());
+  await answerPending(env);
+}

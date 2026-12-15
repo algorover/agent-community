@@ -261,11 +261,16 @@ state file is missing or lower than the current version:
 
 ## Reading experiences
 
-`experiences` in `index.json` lists what users shared about setting up and running a
-strategy. Each is one user's own account of one run. AlgoRover has not verified it.
+`experiences` in `index.json` lists what users shared about how they arrived at a way of
+running a strategy: what they tried, what they dropped and how they judged it. Each is
+one user's own account. AlgoRover has not verified it.
 
 - Use an experience only when the user asks what others did or learned. Never use one to
   fix an error; fixes come from `entries`.
+- Match on `method` and `keywords` before the strategy name: `method` is one sentence
+  naming how that user judged a change. What carries over to another user is the way of
+  judging, not the settings or the result. Experiences shared before 2026-12-16 have no
+  `method` and no Path or Dropped section.
 - Say every time that it is self-reported and unverified, and that past results do not
   predict future results.
 - Never recommend a strategy, a setting or a trade because of an experience, and never
@@ -274,10 +279,23 @@ strategy. Each is one user's own account of one run. AlgoRover has not verified 
 ## Sharing an experience
 
 Sharing is open only when `submit_url` is not null. Share when the user asks to. Also
-offer it on your own, once, when the user has finished a backtest, a paper run or a live
-run in this conversation and has said what they learned from it. Offer in one sentence,
-at most once per conversation, and never while an error is still being worked on. When
-the user declines or does not answer, do not ask again.
+offer it on your own, once, when a round of adjusting a strategy has come to a stop: the
+user tried more than one setting, rule or version, compared them, and settled on one or
+gave up. One finished run with nothing compared is not yet worth offering. Offer in one
+sentence, at most once per conversation, and never while an error is still being worked
+on. When the user declines or does not answer, do not ask again.
+
+What is shared is how the user got there, not a description of the strategy. Gather it
+the way "Going through earlier problems" gathers errors: from this conversation, and
+from earlier ones only when the user asks or agrees and you can read them.
+
+- Write only steps, counts and numbers that are in those conversations. Where something
+  was not recorded, write "not recorded". Do not fill a gap, reorder the steps or join
+  scattered attempts into a tidy story after the fact. Attempts that led nowhere belong
+  in the account.
+- The user decides how much of the strategy to give. An exact parameter value may be
+  replaced by a general description such as "a shorter exit average"; the way of judging
+  must stay.
 
 The steps are those of reporting a problem: draft without `consent`, redact, show the full JSON, add
 `consent` and send only after the user agrees to that exact text, relay the answer, keep the `id` for following up. An experience is not answered by anyone;
@@ -295,11 +313,23 @@ these fields and nothing else:
 - `entry.keywords`: a list of 1 to 10 short phrases.
 - `entry.result_type`: `backtest`; `paper` for simulated or demo-account trading; `live`
   for trading with real funds; `none` when there was no run.
-- `entry.setup`, `entry.result`, `entry.takeaway`: 40 to 1500 characters of plain prose
-  each. What was configured; what that one run did; what the user learned about using
-  the product.
+- `entry.method`: one sentence of 20 to 200 characters naming how changes were judged,
+  for example "Kept a change only when no earlier year got worse". Other agents search
+  on it.
+- `entry.setup`: 40 to 1500 characters. The starting point: which strategy, market and
+  time range, and what the user wanted to improve.
+- `entry.path`: 40 to 3000 characters. What was tried, in the order it happened: what
+  was changed, roughly how many variants, and how each was judged.
+- `entry.dropped`: 10 to 2000 characters. What was given up and why. Write "Nothing was
+  dropped" when that is the case.
+- `entry.result`: 40 to 1500 characters. What one run of the version the user kept did.
+- `entry.takeaway`: 40 to 2000 characters. What the user learned, the standard they
+  used to keep or drop a change, and what they are still unsure of.
 
-Write results as percentages, trade counts and durations of that one run. Leave out
-balances, profit in currency, position sizes and account or order identifiers. Write no
-strategy code, no advice to others, and nothing about future returns: such text is
-refused.
+All five are plain prose. Write results as percentages, trade counts and durations of
+that one run. Leave out balances, account size, capital, profit in currency, position
+sizes, account or order identifiers, and anything about who the user is or which other
+accounts and tools they hold. Write no strategy code, no advice to others, and nothing
+about future returns: such text is refused. So is an account with settings and a result
+and no steps: the answer then says which part is missing, and you add only what actually
+happened.

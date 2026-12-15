@@ -223,6 +223,26 @@ A narrower range produced more trades and smaller ones.
 
 
 class ExperienceTest(EntryTest):
+    def test_experience_with_its_path_is_indexed_by_method(self):
+        # 仓库里的样例条目就是云函数按现在的格式拼出来的那一条
+        fixture = (Path(__file__).parent / "fixtures" / "experiences" / "grid-run-notes-abc123.md").read_text(encoding="utf-8")
+        (self.root / "experiences").mkdir()
+        (self.root / "experiences" / "grid-run-notes-abc123.md").write_text(fixture, encoding="utf-8")
+        self.assertEqual(community.read(self.root, Path("experiences/grid-run-notes-abc123.md"))["problems"], [])
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        index = json.loads((site / "index.json").read_text(encoding="utf-8"))
+        method = "Compared two grid spacings on the same three months with fees counted."
+        self.assertEqual(index["experiences"][0]["method"], method)
+        self.assertIn(method, (site / "llms.txt").read_text(encoding="utf-8"))
+        self.assertIn("<h2>Dropped</h2>", (site / "experiences" / "grid-run-notes-abc123.html").read_text(encoding="utf-8"))
+
+    def test_experience_with_other_headings_is_refused(self):
+        (self.root / "experiences").mkdir()
+        (self.root / "experiences" / "sample-experience.md").write_text(EXPERIENCE.replace("## Result", "## Outcome"), encoding="utf-8")
+        problems = community.read(self.root, Path("experiences/sample-experience.md"))["problems"]
+        self.assertTrue(any("headings" in problem for problem in problems))
+
     def test_experience_is_listed_apart_from_issues(self):
         (self.root / "experiences").mkdir()
         (self.root / "experiences" / "sample-experience.md").write_text(EXPERIENCE, encoding="utf-8")
