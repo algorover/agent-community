@@ -3,6 +3,10 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
+# 保存云函数日志，事后能查到「审核不可用」的原因。日志里只有出错原因，不含投稿原文
+[observability]
+enabled = true
+
 # 每小时第 17 分钟对登记表并给等待官方解答的条目起草解答
 [triggers]
 crons = ["17 * * * *"]
