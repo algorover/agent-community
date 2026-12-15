@@ -27,6 +27,28 @@ AlgoRover Research. Each file under `issues/` is one known issue with its cause 
   have the admin merge it. Change the limits in `SKILL.md` only with the team's
   agreement: installed copies do not update.
 
+## Two ways the skill is installed
+
+- On its own: the user saves `skills/agent-community/SKILL.md`, as before.
+- With the AlgoRover plugin: `sh kb bundle` writes `_bundle/agent-community/`, holding
+  `SKILL.md` with the line that says how it was installed changed, and the current
+  `RULES.md`, which that copy follows when the online rules cannot be fetched. The
+  AlgoRover repository (`strategy-agent`) keeps a copy of that folder in
+  `plugins/algorover-live/skills/agent-community/`. Its `scripts/dev/sync_community_skill.py`
+  makes the copy and records its checksums; never edit the copy there.
+- The two `SKILL.md` files differ in that one line only, and the tests check it. The
+  bundled text must not name an AI client with a capital letter (Codex, Cursor and so
+  on): the plugin build makes one copy per client and refuses a copy that names another.
+- After a change to `SKILL.md`: raise its version as described above, run `sh kb bundle`,
+  run the sync script in `strategy-agent`, and the new file ships with the next plugin
+  release.
+- A plugin that is not updated keeps the `SKILL.md` it shipped with, and still fetches
+  `RULES.md` from `stable`. So `RULES.md` must keep working for every version of
+  `SKILL.md` still in use: add to it, and never ask an older file for something its
+  limits do not allow.
+- To test the intake function without adding to the queue, see `worker/README.md`,
+  section Dry run.
+
 ## Writing
 
 Only maintainers write to this repository. Pull requests from outside are not accepted.

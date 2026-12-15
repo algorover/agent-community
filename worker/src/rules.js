@@ -19,6 +19,10 @@ const SECRETS = [
   ["a key or token", /\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\./],
   ["a private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ["a key or token", /(?<![A-Za-z0-9_])[A-Za-z0-9]{32,}(?![A-Za-z0-9_])/],
+  // 带前缀的密钥上一条认不出：下划线算在标识里（Bitget 的 key 是 bg_ 加 32 位十六进制）
+  ["a key or token", /\bbg_[a-fA-F0-9]{32}\b/],
+  // 带连字符的一串：有的交易所的 key 是这个样子（OKX），订单号、账户号也常是
+  ["a key or an account or order identifier", /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/],
   ["an email address", /[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/],
   ["a phone number", /\+\d{8,15}\b|\b1[3-9]\d{9}\b/],
   ["an IP address", /\b(?:\d{1,3}\.){3}\d{1,3}\b/],
@@ -87,6 +91,8 @@ const SUBMISSION = {
       required: ["agreed"],
       properties: { agreed: { const: true } },
     },
+    // 试运行：照常审核，但不进队列、不发布。给团队测试用，用户的 agent 不发这个字段
+    dry_run: { const: true },
     entry: {
       type: "object",
       additionalProperties: false,
@@ -115,6 +121,7 @@ const EXPERIENCE = {
     kind: { const: "experience" },
     install_id: SUBMISSION.properties.install_id,
     consent: SUBMISSION.properties.consent,
+    dry_run: SUBMISSION.properties.dry_run,
     entry: {
       type: "object",
       additionalProperties: false,

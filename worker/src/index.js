@@ -46,7 +46,7 @@ async function submit(request, env, ctx) {
   const invalid = submissionProblems(submission);
   if (invalid.length) return answer(400, { status: "rejected", reasons: invalid });
 
-  const { entry, install_id: installId, kind = "issue" } = submission;
+  const { entry, install_id: installId, kind = "issue", dry_run: dryRun = false } = submission;
   const folder = FOLDERS[kind];
   const now = new Date();
   const day = chinaDay(now);
@@ -98,6 +98,9 @@ async function submit(request, env, ctx) {
   if (verdict.verdict !== "accept" || verdict.categories.length) {
     return answer(422, { status: "rejected", categories: verdict.categories, reasons: [verdict.reason] });
   }
+
+  // 试运行到这里为止：各项检查和审核都走过了，不进队列、不发布、不提醒，也不记「这个安装报过这个码」
+  if (dryRun) return answer(200, { status: "dry_run", id, note: "Passed every check. Nothing was stored or published." });
 
   // PUBLISH 是 queue 时，审核通过的投稿只进内部队列，由团队看过再放进仓库；是 public 时直接发布
   if (env.PUBLISH !== "public") {
