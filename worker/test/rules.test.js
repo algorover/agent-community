@@ -142,14 +142,24 @@ const EXPERIENCE = {
     versions: "Live 0.1.1",
     exchanges: ["binance"],
     strategy: "Grid",
+    method: "Compared two grid spacings on the same three months with fees counted.",
     keywords: ["grid", "ranging market"],
     result_type: "backtest",
     setup: "A grid strategy on one pair with the default spacing, backtested over three months of hourly candles.",
+    path: "First the default spacing, then half of it, then a narrower price range, each on the same three months.",
+    dropped: "The half spacing, because fees took most of what the extra trades made.",
     result: "The backtest closed 41 trades in that period and ended a little above where it started.",
     takeaway: "A narrower range produced more trades and smaller ones, and the diagnosis reported `sample_error` once.",
   },
 };
-const EXPERIENCE_HEADINGS = ["Setup", "Result", "Takeaway"];
+const EXPERIENCE_HEADINGS = ["Setup", "Path", "Dropped", "Result", "Takeaway"];
+
+test("an experience without the account of how the user got there is refused with a plain hint", () => {
+  const { method, path, dropped, ...settingsAndResult } = EXPERIENCE.entry;
+  const problems = submissionProblems({ ...EXPERIENCE, entry: settingsAndResult });
+  assert.match(problems[0], /entry\.method.*entry\.path.*entry\.dropped/);
+  assert.ok(problems.length > 1);
+});
 
 test("an experience passes the field check", () => {
   assert.deepEqual(submissionProblems(EXPERIENCE), []);
@@ -175,7 +185,7 @@ test("a composed experience matches the fixture that the Python check validates"
   const { text, body } = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12");
   assert.deepEqual(bodyProblems(body, EXPERIENCE_HEADINGS), []);
   assert.equal(text, readFileSync(new URL("tests/fixtures/experiences/grid-run-notes-abc123.md", root), "utf8"));
-  assert.deepEqual(parseEntry(text, EXPERIENCE_HEADINGS).sections, [EXPERIENCE.entry.setup, EXPERIENCE.entry.result, EXPERIENCE.entry.takeaway]);
+  assert.deepEqual(parseEntry(text, EXPERIENCE_HEADINGS).sections, [EXPERIENCE.entry.setup, EXPERIENCE.entry.path, EXPERIENCE.entry.dropped, EXPERIENCE.entry.result, EXPERIENCE.entry.takeaway]);
 });
 
 test("text in the symptom cannot add a heading or leave its section", () => {

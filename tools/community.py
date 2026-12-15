@@ -101,7 +101,8 @@ def read(root, path):
         problems.append(f"field {'.'.join(str(p) for p in error.path) or '(whole block)'}: {error.message}")
     tokens = MARKDOWN.parse(body)
     found = sections(body, tokens)
-    if [title for title, _ in found] != spec["headings"]:
+    # 经验条目在加入 Path 和 Dropped 之前发布的那几条只有三节，照旧有效
+    if [title for title, _ in found] not in (spec["headings"], spec.get("earlier_headings")):
         problems.append(f"second-level headings must be exactly, in order: {', '.join(spec['headings'])}")
     if any(token.type == "heading_open" and token.tag != "h2" for token in tokens):
         problems.append("only second-level headings are allowed")
@@ -185,7 +186,7 @@ def entry_page(entry, record):
     kind = record["path"].split("/")[0]
     facts =[("Product", ", ".join(entry["product"])), ("Versions", entry["versions"]), ("Fixed in", entry.get("fixed_in", "")),
              ("Operating system", ", ".join(entry.get("os", []))), ("AI client", ", ".join(entry.get("clients", []))),
-             ("Exchange", ", ".join(entry.get("exchanges", []))), ("Strategy", entry.get("strategy", "")),
+             ("Exchange", ", ".join(entry.get("exchanges", []))), ("Strategy", entry.get("strategy", "")), ("Method", entry.get("method", "")),
              ("Result type", entry.get("result_type", "")), ("Error codes", ", ".join(entry.get("error_codes", []))),
              ("Status", f"{entry['status']} ({entry['source']})"), ("Updated", entry["updated"])]
     title = record["meta"]["title"]
@@ -208,7 +209,7 @@ def llms_text(issues, experiences):
              "", "## Issues", ""]
     lines += [f"- [{entry['title']}]({entry['url']}): {', '.join(entry['error_codes']) or ', '.join(entry['keywords'])}" for entry in issues]
     lines += ["", "## Experiences", "", SPEC["records"]["experiences"]["notice"], ""]
-    lines += [f"- [{entry['title']}]({entry['url']}): {', '.join(entry['keywords'])}" for entry in experiences]
+    lines += [f"- [{entry['title']}]({entry['url']}): {entry.get('method') or ', '.join(entry['keywords'])}" for entry in experiences]
     return "\n".join(lines) + "\n"
 
 

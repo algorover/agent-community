@@ -1,0 +1,15 @@
+# 旧地址 agent-community-intake.river-fan.workers.dev 上的转发，部署在原来的 Cloudflare 账号里。
+# 名字和原来的云函数相同，部署后原来的代码、定时任务和绑定都被它替换
+name = "agent-community-intake"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+account_id = "7b32aeadb956054d8f3a3eede014ee22"
+workers_dev = true
+
+[triggers]
+crons = ["17 * * * *"]
+
+[observability]
+enabled = true
+
+# 密钥 FORWARD_KEY 和新地址那边的同名密钥是同一个值：wrangler secret put FORWARD_KEY

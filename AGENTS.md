@@ -72,8 +72,11 @@ Only maintainers write to this repository. Pull requests from outside are not ac
   one `outcome` from `closed.outcomes` in `schema/entries.json`, plus `entry` (the path of
   the published entry, without `.md`) when the outcome is `duplicate`. No other text goes
   in that file. The user's agent reads it to tell the user what became of the submission.
-- One shared experience is one file in `experiences/`, with the headings Setup, Result,
-  Takeaway. They arrive only through the intake function and its queue, are published
+- One shared experience is one file in `experiences/`, with the headings Setup, Path,
+  Dropped, Result, Takeaway and a one-sentence `method` field: it records how the user
+  got to a way of running a strategy, not only what the strategy is. The three published
+  before 2026-12-16 have Setup, Result, Takeaway only and stay as they are. Experiences
+  arrive only through the intake function and its queue, are published
   unchanged or not at all, and are always marked
   `source: user`, `status: self_reported`.
 - The intake function reads `schema/entries.json` as deployed. When that file changes,

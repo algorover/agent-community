@@ -43,7 +43,8 @@ that pass go to the AlgoRover team. Only entries the team has reviewed are publi
 A submission carries no contact details, so your agent keeps its id and tells you, the
 next time it reads the knowledge base, when the team has answered or closed it.
 
-Experiences under `experiences/` are users' own accounts of single runs. AlgoRover has
+Experiences under `experiences/` are users' own accounts of how they arrived at a way of
+running a strategy: what they tried, what they dropped and how they judged it. AlgoRover has
 not verified them, past results do not predict future results, and nothing here is
 investment advice.
 

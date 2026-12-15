@@ -111,9 +111,12 @@ const SUBMISSION = {
     },
   },
 };
-// 经验分享的投稿：没有系统、客户端和报错码，多了策略名、结果类型和三段正文
+// 经验分享的投稿：没有系统、客户端和报错码，多了策略名、结果类型、一句方法摘要和五段正文
 const shared = spec.records.experiences.frontmatter.properties;
 const section = { type: "string", minLength: 40, maxLength: 1500 };
+// 过程要按顺序写清试了什么，给的篇幅比其他段大
+const EXPERIENCE_PROCESS = ["method", "path", "dropped"];
+const PROCESS_HINT = "an experience needs entry.method (one sentence naming how changes were judged), entry.path (what was tried, in order) and entry.dropped (what was given up and why); read the current RULES.md";
 const EXPERIENCE = {
   ...SUBMISSION,
   required: ["kind", "install_id", "consent", "entry"],
@@ -125,18 +128,21 @@ const EXPERIENCE = {
     entry: {
       type: "object",
       additionalProperties: false,
-      required: ["title", "product", "versions", "keywords", "result_type", "setup", "result", "takeaway"],
+      required: ["title", "product", "versions", "method", "keywords", "result_type", "setup", "path", "dropped", "result", "takeaway"],
       properties: {
         title: shared.title,
         product: shared.product,
         versions: shared.versions,
         exchanges: shared.exchanges,
         strategy: shared.strategy,
+        method: shared.method,
         keywords: { ...shared.keywords, maxItems: 10 },
         result_type: shared.result_type,
         setup: section,
+        path: { type: "string", minLength: 40, maxLength: 3000 },
+        dropped: { type: "string", minLength: 10, maxLength: 2000 },
         result: section,
-        takeaway: section,
+        takeaway: { type: "string", minLength: 40, maxLength: 2000 },
       },
     },
   },
@@ -151,5 +157,10 @@ export function submissionProblems(submission) {
   const kind = submission?.kind ?? "issue";
   if (!Object.hasOwn(validators, kind)) return ["kind must be issue or experience"];
   const result = validators[kind].validate(submission);
-  return result.valid ? [] : result.errors.map((error) => `${error.instanceLocation}: ${error.error}`);
+  if (result.valid) return [];
+  const problems = result.errors.map((error) => `${error.instanceLocation}: ${error.error}`);
+  // 按旧规则写的经验稿没有过程这几项，校验器的原话看不出该补什么，前面加一句说明
+  const entry = submission?.entry;
+  const lacksProcess = kind === "experience" && entry && typeof entry === "object" && EXPERIENCE_PROCESS.some((field) => !Object.hasOwn(entry, field));
+  return lacksProcess ? [PROCESS_HINT, ...problems] : problems;
 }
