@@ -110,8 +110,9 @@ async function submit(request, env, ctx) {
   // 试运行到这里为止：各项检查和审核都走过了，不进队列、不发布、不提醒，也不记「这个安装报过这个码」
   if (dryRun) return answer(200, { status: "dry_run", id, note: "Passed every check. Nothing was stored or published." });
 
-  // PUBLISH 是 queue 时，审核通过的投稿只进内部队列，由团队看过再放进仓库；是 public 时直接发布
-  if (env.PUBLISH !== "public") {
+  // 问题上报看 PUBLISH，经验分享看 PUBLISH_EXPERIENCES。是 queue 时，审核通过的投稿只进内部队列，
+  // 由团队看过再放进仓库；是 public 时直接发布
+  if ((kind === "experience" ? env.PUBLISH_EXPERIENCES : env.PUBLISH) !== "public") {
     await enqueue(env.DB, kind, id, entry.title, submissionHash, `${folder}/${id}.md`, text, now);
     await remember();
     // 投稿已经存好，提醒在回复之后发；发不出去会记进云函数日志，不影响这次投稿

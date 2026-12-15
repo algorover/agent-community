@@ -29,6 +29,11 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
    report that is waiting for an official answer, and the entry is added to the registry.
    The site workflow validates it again and rebuilds the site.
 
+Experiences follow their own switch, `PUBLISH_EXPERIENCES`, with the same two values. It
+is `public` for now: an experience that passes the review is committed to
+`experiences/<id>.md` at once and the answer is `published`. Problem reports still go
+to the queue.
+
 The id is the title's slug plus the first six hex digits of the SHA-256 of the lowercased
 title, so one title is always one file. GitHub refuses to create a file that exists, which
 settles two submissions with the same title arriving together.
