@@ -230,8 +230,10 @@ These rules update themselves. The installed `SKILL.md` does not: it changes onl
 the user installs it again. It says which version it is; a file that names no version
 is version 1.
 
-The current version is 3.
+The current version is 4.
 
+- Version 4, 2026-12-16: a submission may be posted only to an address on
+  `algorover.ai`. The first intake address, outside that domain, is no longer accepted.
 - Version 3, 2026-12-14: the installed file says whether it was installed on its own or
   is part of the AlgoRover plugin. A copy in the plugin is updated only with the plugin,
   and follows the rules shipped next to it when these cannot be fetched. With AlgoRover's
