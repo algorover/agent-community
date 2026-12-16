@@ -13,10 +13,9 @@ routes = [{ pattern = "community.algorover.ai", custom_domain = true }]
 [observability]
 enabled = true
 
-# 这个账号的定时任务名额（免费版 5 个）已被别的云函数用满，这里不设定时。
-# 每小时的工作由 forwarder/ 在旧账号里按点请求 /hourly 来触发
+# 每小时第 17 分钟核对登记表、起草官方解答
 [triggers]
-crons = []
+crons = ["17 * * * *"]
 
 # 限流计数和「答不了」的记录。部署前用 wrangler kv namespace create LIMITS 建好，把返回的 id 填在这里
 [[kv_namespaces]]

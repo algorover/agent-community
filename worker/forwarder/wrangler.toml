@@ -6,8 +6,9 @@ compatibility_date = "2026-12-01"
 account_id = "7b32aeadb956054d8f3a3eede014ee22"
 workers_dev = true
 
+# 这里没有定时任务；留着空列表，部署时会清掉线上原有的
 [triggers]
-crons = ["17 * * * *"]
+crons = []
 
 [observability]
 enabled = true

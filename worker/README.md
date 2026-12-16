@@ -101,9 +101,7 @@ real caller. Deploy it from `forwarder/` with the login of that first account.
 ## Scheduled work
 
 - Minute 17 of every hour: reconciles the registry, then drafts answers for reports that
-  wait for one, from the public AlgoRover documentation only. See `src/answer.js`. The
-  account the function runs in has no cron slot left, so the clock is the forwarder: its
-  cron posts to `/hourly` here with `FORWARD_KEY`, and that request does the work.
+  wait for one, from the public AlgoRover documentation only. See `src/answer.js`.
 
 Each run puts its answers into one commit, so the site rebuilds once. If
 `main` moves during a run, files that someone else changed meanwhile are left out and
