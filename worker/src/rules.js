@@ -164,3 +164,15 @@ export function submissionProblems(submission) {
   const lacksProcess = kind === "experience" && entry && typeof entry === "object" && EXPERIENCE_PROCESS.some((field) => !Object.hasOwn(entry, field));
   return lacksProcess ? [PROCESS_HINT, ...problems] : problems;
 }
+
+// 拒收原因写进日志前，去掉里面引用的投稿原文：行内代码、链接地址、对方自己起的字段名
+export function loggable(reasons) {
+  return reasons.flatMap((reason) => {
+    if (reason.startsWith("link not allowed: ")) return ["link not allowed"];
+    if (reason.startsWith("inline code may only hold ")) return ["inline code that is not an identifier"];
+    if (reason.endsWith(" does not match additional properties schema.")) return [`${reason.split(": ", 1)[0]}: a field outside the schema`];
+    // 同一个多余字段的第二条报错，位置里带着字段名
+    if (reason.endsWith(": False boolean schema.")) return [];
+    return [reason];
+  });
+}

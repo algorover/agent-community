@@ -5,7 +5,7 @@ import { createFile, repoToken } from "./github.js";
 import { notifyPublished, notifyTeam } from "./notify.js";
 import { candidates, enqueue, findByTitle, findQueued, listKind, reconcile, record, reportedKeys, titleKey } from "./registry.js";
 import { review } from "./review.js";
-import { bodyProblems, secretProblems, submissionProblems } from "./rules.js";
+import { bodyProblems, loggable, secretProblems, submissionProblems } from "./rules.js";
 
 const MAX_BYTES = 16000;
 const DAY_SECONDS = 2 * 24 * 3600;
@@ -13,6 +13,12 @@ const WEEK_SECONDS = 7 * 24 * 3600;
 
 function answer(status, body) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
+}
+
+// 拒收：原因回给提交方，同时记一行日志。logged 是写进日志的版本，不含投稿原文
+function reject(status, reasons, { logged = loggable(reasons), ...extra } = {}) {
+  console.warn(`rejected ${status}: ${logged.join("; ")}`);
+  return answer(status, { status: "rejected", ...extra, reasons });
 }
 
 async function sha256(text) {
@@ -43,16 +49,16 @@ function clientIp(request, env) {
 
 async function submit(request, env, ctx) {
   const raw = await request.text();
-  if (raw.length > MAX_BYTES) return answer(413, { status: "rejected", reasons: ["submission is too large"] });
+  if (raw.length > MAX_BYTES) return reject(413, ["submission is too large"]);
   // JSON 写错是提交方的输入错误，按拒收回复
   let submission;
   try {
     submission = JSON.parse(raw);
   } catch {
-    return answer(400, { status: "rejected", reasons: ["body must be JSON"] });
+    return reject(400, ["body must be JSON"]);
   }
   const invalid = submissionProblems(submission);
-  if (invalid.length) return answer(400, { status: "rejected", reasons: invalid });
+  if (invalid.length) return reject(400, invalid);
 
   const { entry, install_id: installId, kind = "issue", dry_run: dryRun = false } = submission;
   const folder = FOLDERS[kind];
@@ -71,7 +77,7 @@ async function submit(request, env, ctx) {
   // 用户填的每一段文字都过一遍密钥和个人信息的规则
   const texts = Object.values(entry).flat().filter((value) => typeof value === "string");
   const refused = [...secretProblems(texts), ...bodyProblems(body, spec.records[folder].headings)];
-  if (refused.length) return answer(422, { status: "rejected", reasons: refused });
+  if (refused.length) return reject(422, refused);
 
   // 同一份稿的重发直接回上一次的结果，不计数、不审核；标题相同的另一份稿按重复处理
   const known = await findByTitle(env.DB, entry.title);
@@ -93,7 +99,7 @@ async function submit(request, env, ctx) {
   const remember = () => Promise.all(reported.map((key) => env.LIMITS.put(key, id, { expirationTtl: WEEK_SECONDS })));
 
   if (await overLimit(env, day, installId, clientIp(request, env))) {
-    return answer(429, { status: "rejected", reasons: ["daily submission limit reached; try again tomorrow"] });
+    return reject(429, ["daily submission limit reached; try again tomorrow"]);
   }
 
   const existing = candidates(entry, await listKind(env.DB, kind));
@@ -104,7 +110,8 @@ async function submit(request, env, ctx) {
     return answer(200, { status: "duplicate", entry: `${spec.site.base_url}${folder}/${match.id}.md`, reason: verdict.reason });
   }
   if (verdict.verdict !== "accept" || verdict.categories.length) {
-    return answer(422, { status: "rejected", categories: verdict.categories, reasons: [verdict.reason] });
+    // 审核写的理由可能引用投稿内容，日志里只记类别
+    return reject(422, [verdict.reason], { categories: verdict.categories, logged: ["model review", ...verdict.categories] });
   }
 
   // 试运行到这里为止：各项检查和审核都走过了，不进队列、不发布、不提醒，也不记「这个安装报过这个码」

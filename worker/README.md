@@ -39,6 +39,13 @@ The id is the title's slug plus the first six hex digits of the SHA-256 of the l
 title, so one title is always one file. GitHub refuses to create a file that exists, which
 settles two submissions with the same title arriving together.
 
+A refused submission leaves one line in the Worker's logs, `rejected <status>: <reasons>`,
+for example `rejected 400: … #/entry: Instance does not have required property "path".`
+The line never quotes the submission: link addresses, inline code and field names the
+sender made up are left out, and a refusal by the model is logged as its categories only.
+To read them, open the Worker `agent-community-intake` in the Cloudflare dashboard,
+Observability, and search for `rejected`.
+
 ## Dry run
 
 To test the function without adding to the queue, send a normal submission with one more

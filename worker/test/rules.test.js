@@ -8,7 +8,7 @@ import { HEADINGS, chinaDay, compose, composeExperience, parseEntry, slug } from
 import { appJwt } from "../src/github.js";
 import { publishedMessage, teamMessage } from "../src/notify.js";
 import { candidates, reportedKeys, titleKey } from "../src/registry.js";
-import { bodyProblems, secretProblems, submissionProblems } from "../src/rules.js";
+import { bodyProblems, loggable, secretProblems, submissionProblems } from "../src/rules.js";
 
 const root = new URL("../../", import.meta.url);
 const vectors = JSON.parse(readFileSync(new URL("schema/vectors.json", root), "utf8"));
@@ -179,6 +179,30 @@ test("an unknown kind is refused", () => {
   assert.deepEqual(submissionProblems({ ...SAMPLE, kind: "strategy" }), ["kind must be issue or experience"]);
   assert.deepEqual(submissionProblems({ ...SAMPLE, kind: "issue" }), []);
   assert.notDeepEqual(submissionProblems({ ...SAMPLE, kind: "experience" }), []);
+});
+
+test("the logged reasons name the missing field", () => {
+  const { path, ...entry } = EXPERIENCE.entry;
+  const logged = loggable(submissionProblems({ ...EXPERIENCE, entry }));
+  assert.ok(logged.includes('#/entry: Instance does not have required property "path".'));
+});
+
+test("the logged reasons carry no text from the submission", () => {
+  const body = wrap("`private words here` and https://private.example and javascript:private\n\n[a](http://x.private)");
+  const reasons = [
+    ...bodyProblems(body, HEADINGS),
+    ...submissionProblems({ ...SAMPLE, 'private: "field': 1 }),
+    ...submissionProblems({ ...SAMPLE, entry: { ...SAMPLE.entry, "private\nfield": 1 } }),
+    ...submissionProblems({ ...SAMPLE, entry: { ...SAMPLE.entry, os: ["private"] } }),
+    ...submissionProblems({ ...SAMPLE, entry: { ...SAMPLE.entry, error_codes: ["private words"] } }),
+    ...submissionProblems({ ...SAMPLE, kind: "private" }),
+    ...secretProblems(["private@example.com"]),
+  ];
+  assert.match(reasons.join("\n"), /private/);
+  const logged = loggable(reasons);
+  assert.doesNotMatch(logged.join("\n"), /private/);
+  assert.ok(logged.includes("link not allowed"));
+  assert.ok(logged.includes("#/entry: a field outside the schema"));
 });
 
 test("a composed experience matches the fixture that the Python check validates", () => {
