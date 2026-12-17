@@ -287,3 +287,64 @@ test("the GitHub App token is signed with the app's key", async () => {
   assert.equal(claims.iss, "12345");
   assert.equal(claims.exp - claims.iat, 600);
 });
+
+// 经 Research 中转的经验稿：多了策略的目录编号和版本、结果由谁填写
+const RELAYED = {
+  ...EXPERIENCE,
+  install_id: "0123456789abcdef0123456789abcdef",
+  entry: {
+    ...EXPERIENCE.entry,
+    title: "Research run notes",
+    product: ["research"],
+    versions: "Research 0.3.0",
+    strategy_ref: { slug: "grid-classic", version: "1.2.0" },
+    result_source: "research_verified",
+  },
+};
+
+test("only a relayed experience may carry strategy_ref and result_source", () => {
+  assert.deepEqual(submissionProblems(RELAYED, { relayed: true }), []);
+  for (const field of ["strategy_ref", "result_source"]) {
+    const kept = RELAYED.entry[field];
+    assert.deepEqual(submissionProblems({ ...RELAYED, entry: { ...EXPERIENCE.entry, [field]: kept } }, { relayed: true }), [], field);
+    const problems = submissionProblems({ ...RELAYED, entry: { ...EXPERIENCE.entry, [field]: kept } });
+    assert.match(problems[0], /accepted only from AlgoRover Research/, field);
+  }
+  assert.deepEqual(submissionProblems(EXPERIENCE, { relayed: true }), []);
+  assert.notDeepEqual(submissionProblems({ ...SAMPLE, entry: { ...SAMPLE.entry, result_source: "self_reported" } }, { relayed: true }), []);
+});
+
+test("nobody may submit audiences", () => {
+  for (const relayed of [false, true]) {
+    const problems = submissionProblems({ ...RELAYED, entry: { ...RELAYED.entry, audiences: ["research"] } }, { relayed });
+    assert.ok(problems.some((problem) => problem.includes("entry.audiences")), String(relayed));
+  }
+});
+
+test("strategy_ref and result_source are checked", () => {
+  const bad = [
+    { strategy_ref: { slug: "Grid Classic", version: "1.2.0" } },
+    { strategy_ref: { slug: "grid-classic", version: "-1" } },
+    { strategy_ref: { slug: "grid-classic" } },
+    { strategy_ref: { slug: "grid-classic", version: "1.2.0", sha256: "x" } },
+    { strategy_ref: { slug: `${"a".repeat(129)}`, version: "1" } },
+    { result_source: "verified" },
+  ];
+  for (const change of bad) {
+    assert.notDeepEqual(submissionProblems({ ...RELAYED, entry: { ...RELAYED.entry, ...change } }, { relayed: true }), [], JSON.stringify(change));
+  }
+  assert.deepEqual(submissionProblems({ ...RELAYED, entry: { ...RELAYED.entry, strategy_ref: { slug: "a1-b2", version: "2.0.0+build.7" } } }, { relayed: true }), []);
+});
+
+test("a composed relayed experience matches the fixture that the Python check validates", () => {
+  const { text, body } = composeExperience(RELAYED.entry, "research-run-notes-abc123", "2026-12-17");
+  assert.deepEqual(bodyProblems(body, EXPERIENCE_HEADINGS), []);
+  assert.equal(text, readFileSync(new URL("tests/fixtures/experiences/research-run-notes-abc123.md", root), "utf8"));
+});
+
+test("audiences chosen by the review go into the composed experience, other fields stay as they were", () => {
+  const plain = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12").text;
+  const shown = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12", { audiences: ["research"] }).text;
+  assert.equal(shown, plain.replace('result_type: "backtest"\n', 'result_type: "backtest"\naudiences: ["research"]\n'));
+  assert.equal(composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12", { audiences: [] }).text, plain);
+});

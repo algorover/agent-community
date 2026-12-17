@@ -41,7 +41,7 @@ const repoUrl = (env) => `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}`;
 const fileUrl = (env, path) => `${repoUrl(env)}/contents/${path}`;
 const MAIN = "heads/main";
 // main 在提交期间被别人推进时重试的次数
-const COMMIT_ATTEMPTS = 3;
+export const COMMIT_ATTEMPTS = 3;
 
 // main 当前指向的提交
 export async function headSha(env, token) {
@@ -74,6 +74,26 @@ export async function createFile(env, token, path, text, message) {
   }
 }
 
+// 在 parent 上做一次提交，把 main 移到这个提交。files 每项是 { path, text }，text 为 null 表示删掉这个文件。
+// main 已经不在 parent 上时返回 false，由调用方重读后再试；其他失败照常报错
+export async function commitTree(env, token, parent, files, message) {
+  const base = await call(`${repoUrl(env)}/git/commits/${parent}`, token, "GET");
+  const tree = await call(`${repoUrl(env)}/git/trees`, token, "POST", {
+    base_tree: base.tree.sha,
+    tree: files.map((file) => ({ path: file.path, mode: "100644", type: "blob", ...(file.text === null ? { sha: null } : { content: file.text }) })),
+  });
+  const commit = await call(`${repoUrl(env)}/git/commits`, token, "POST", { message, tree: tree.sha, parents: [parent] });
+  const response = await fetch(`${repoUrl(env)}/git/refs/${MAIN}`, {
+    method: "PATCH",
+    headers: { ...HEADERS, Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ sha: commit.sha, force: false }),
+  });
+  if (response.ok) return true;
+  // 422 是 main 已经不在 parent 上了，其他失败照常报错
+  if (response.status !== 422) throw new Error(`GitHub PATCH ${MAIN} answered ${response.status}`);
+  return false;
+}
+
 // 把几个文件合成一次提交。files 每项是 { path, text, sha }，sha 是读它时的版本（原来没有这个文件就是 null）。
 // head 是读这些文件时 main 所在的提交。提交期间 main 被推进时，只保留没被别人改过的文件再试，不覆盖别人的改动。
 // 返回实际提交了的路径
@@ -87,20 +107,7 @@ export async function commitFiles(env, token, head, files, message) {
       pending = pending.filter((file, i) => (current[i]?.sha ?? null) === file.sha);
       if (!pending.length) break;
     }
-    const base = await call(`${repoUrl(env)}/git/commits/${parent}`, token, "GET");
-    const tree = await call(`${repoUrl(env)}/git/trees`, token, "POST", {
-      base_tree: base.tree.sha,
-      tree: pending.map((file) => ({ path: file.path, mode: "100644", type: "blob", content: file.text })),
-    });
-    const commit = await call(`${repoUrl(env)}/git/commits`, token, "POST", { message, tree: tree.sha, parents: [parent] });
-    const response = await fetch(`${repoUrl(env)}/git/refs/${MAIN}`, {
-      method: "PATCH",
-      headers: { ...HEADERS, Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ sha: commit.sha, force: false }),
-    });
-    if (response.ok) return pending.map((file) => file.path);
-    // 422 是 main 已经不在 parent 上了，其他失败照常报错
-    if (response.status !== 422) throw new Error(`GitHub PATCH ${MAIN} answered ${response.status}`);
+    if (await commitTree(env, token, parent, pending, message)) return pending.map((file) => file.path);
   }
   if (pending.length) throw new Error("main kept moving; nothing was committed");
   return [];

@@ -186,8 +186,9 @@ def entry_page(entry, record):
     kind = record["path"].split("/")[0]
     facts =[("Product", ", ".join(entry["product"])), ("Versions", entry["versions"]), ("Fixed in", entry.get("fixed_in", "")),
              ("Operating system", ", ".join(entry.get("os", []))), ("AI client", ", ".join(entry.get("clients", []))),
-             ("Exchange", ", ".join(entry.get("exchanges", []))), ("Strategy", entry.get("strategy", "")), ("Method", entry.get("method", "")),
-             ("Result type", entry.get("result_type", "")), ("Error codes", ", ".join(entry.get("error_codes", []))),
+             ("Exchange", ", ".join(entry.get("exchanges", []))), ("Strategy", entry.get("strategy", "")),
+             ("Strategy version", " ".join(entry.get("strategy_ref", {}).values())), ("Method", entry.get("method", "")),
+             ("Result type", entry.get("result_type", "")), ("Result source", entry.get("result_source", "")), ("Error codes", ", ".join(entry.get("error_codes", []))),
              ("Status", f"{entry['status']} ({entry['source']})"), ("Updated", entry["updated"])]
     title = record["meta"]["title"]
     body = MARKDOWN.render(record["body"])

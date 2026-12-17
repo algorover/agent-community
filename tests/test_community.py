@@ -163,6 +163,11 @@ class EntryTest(unittest.TestCase):
         self.assertTrue(self.closed_problems([{"id": "vague-report-def456", "outcome": "unclear"}, {"id": "vague-report-def456", "outcome": "not_algorover"}]))
         self.assertEqual(community.build(self.root), 1)
 
+    def test_withdrawn_is_a_closed_outcome(self):
+        self.problems(FIELDS + BODY)
+        self.assertEqual(self.closed_problems([{"id": "shared-run-abc123", "outcome": "withdrawn"}]), [])
+        self.assertTrue(self.closed_problems([{"id": "shared-run-abc123", "outcome": "withdrawn", "entry": "issues/sample-entry"}]))
+
     def test_build_refuses_invalid_entries(self):
         self.problems(FIELDS + BODY + "\n```\nrm -rf ~\n```\n")
         self.assertEqual(community.build(self.root), 1)
@@ -187,6 +192,7 @@ class SharedRulesTest(EntryTest):
         records = community.load(ROOT / "tests" / "fixtures")
         self.assertEqual(sorted(record["path"] for record in records), [
             "experiences/grid-run-notes-abc123.md",
+            "experiences/research-run-notes-abc123.md",
             "issues/answered-report-abc123.md",
             "issues/backtest-stops-with-sample-error-on-the-second-run-abc123.md",
         ])
@@ -258,6 +264,37 @@ class ExperienceTest(EntryTest):
         self.assertNotIn("Fix actions", page)
         self.assertIn("## Experiences", (site / "llms.txt").read_text(encoding="utf-8"))
 
+    def test_experience_from_the_relay_carries_its_fields_into_the_index_and_page(self):
+        (self.root / "experiences").mkdir()
+        relayed = EXPERIENCE.replace('strategy: "Grid"\n', 'strategy: "Grid"\nstrategy_ref: {"slug": "grid-classic", "version": "1.2.0"}\n')
+        relayed = relayed.replace("result_type: backtest\n", "result_type: backtest\nresult_source: research_verified\naudiences: [research]\n")
+        (self.root / "experiences" / "sample-experience.md").write_text(relayed, encoding="utf-8")
+        self.assertEqual(community.read(self.root, Path("experiences/sample-experience.md"))["problems"], [])
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        entry = json.loads((site / "index.json").read_text(encoding="utf-8"))["experiences"][0]
+        self.assertEqual(entry["strategy_ref"], {"slug": "grid-classic", "version": "1.2.0"})
+        self.assertEqual(entry["result_source"], "research_verified")
+        self.assertEqual(entry["audiences"], ["research"])
+        page = (site / "experiences" / "sample-experience.html").read_text(encoding="utf-8")
+        self.assertIn("<dd>grid-classic 1.2.0</dd>", page)
+        self.assertIn("<dd>research_verified</dd>", page)
+
+    def test_experience_fields_from_the_relay_are_checked(self):
+        (self.root / "experiences").mkdir()
+        for change in ('strategy_ref: {"slug": "Grid Classic", "version": "1.2.0"}\n', 'strategy_ref: {"slug": "grid-classic"}\n',
+                       'strategy_ref: {"slug": "grid-classic", "version": "-1"}\n', "result_source: verified\n", "audiences: [live]\n",
+                       "audiences: [research, research]\n"):
+            with self.subTest(change):
+                (self.root / "experiences" / "sample-experience.md").write_text(EXPERIENCE.replace("source: user\n", change + "source: user\n"), encoding="utf-8")
+                self.assertTrue(community.read(self.root, Path("experiences/sample-experience.md"))["problems"])
+
+    def test_alpaca_is_an_exchange(self):
+        (self.root / "experiences").mkdir()
+        (self.root / "experiences" / "sample-experience.md").write_text(EXPERIENCE.replace("exchanges: [binance]", "exchanges: [alpaca]"), encoding="utf-8")
+        self.assertEqual(community.read(self.root, Path("experiences/sample-experience.md"))["problems"], [])
+        self.assertEqual(self.problems(FIELDS.replace("error_codes:", "exchanges: [alpaca]\nerror_codes:") + BODY), [])
+
     def test_experience_may_not_claim_to_be_official(self):
         (self.root / "experiences").mkdir()
         (self.root / "experiences" / "sample-experience.md").write_text(EXPERIENCE.replace("source: user", "source: official"), encoding="utf-8")
@@ -321,6 +358,18 @@ class RepositoryTest(unittest.TestCase):
     def test_every_action_has_a_meaning(self):
         allowed = community.SPEC["records"]["issues"]["frontmatter"]["properties"]["actions"]["items"]["enum"]
         self.assertEqual(sorted(allowed), sorted(community.SPEC["actions"]))
+
+    def test_research_issues_say_nothing_the_listed_plugin_cannot_show(self):
+        # product 只有 research 的条目显示在上架插件目录的 Research 里：不提 Live、兑换和邀请、升级、交易所账户和密钥，
+        # 不用 deploy、live trading、order 这几个词，修复动作只用 Research 有的
+        words = re.compile(r"\b(?:live|redeem\w*|invite\w*|upgrad\w*|deploy\w*|orders?)\b|api keys?|exchange accounts?", re.IGNORECASE)
+        local = {"diagnose", "status", "start_runtime", "explain_failure", "test_credentials", "reload_plugin_session", "update_plugin"}
+        records = [record for record in community.load(ROOT) if record["path"].startswith("issues/") and record["meta"]["product"] == ["research"]]
+        self.assertGreaterEqual(len(records), 20)
+        for record in records:
+            with self.subTest(record["path"]):
+                self.assertIsNone(words.search((ROOT / record["path"]).read_text(encoding="utf-8")))
+                self.assertEqual(set(record["meta"]["actions"]) & local, set())
 
 
 if __name__ == "__main__":

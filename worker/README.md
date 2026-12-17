@@ -95,6 +95,72 @@ that left the repository more than an hour ago are removed. See `src/registry.js
 A submission with `kind: experience` takes the same path with its own fields and its own
 review instructions, and is committed to `experiences/<id>.md` as self-reported.
 
+## Research relay
+
+The hosted Research service reads the knowledge base and submits its users' experiences
+through this Worker. Research is trusted; its users are not, so everything still goes
+through the same rules and review.
+
+- A request is relayed only when the secret `RELAY_KEY` is set
+  (`npx wrangler secret put RELAY_KEY`, the same value as Research's
+  `RESEARCH_COMMUNITY_RELAY_KEY`) and the header `X-Intake-Relay-Key` equals it. Without
+  the secret nothing is relayed and `/withdraw` answers 404.
+- Only a relayed experience may carry `entry.strategy_ref` (`{slug, version}`) and
+  `entry.result_source` (`self_reported` or `research_verified`); without the key they are
+  refused with 400. No submission may carry `entry.audiences`.
+- Limits: a relayed submission skips the per-IP counter and counts against the per-install
+  counter and the relay's own daily total `LIMIT_RELAY_TOTAL` (default 200) instead of
+  `LIMIT_TOTAL`. A relayed dry run counts only against its own per-install daily counter
+  `LIMIT_RELAY_DRY_RUN` (default 20). Requests without the key keep the limits above.
+- The review of an experience also returns `research_suitable`. It never decides
+  acceptance. When an accepted experience is suitable and `product` lacks `research`, the
+  entry carries `audiences: ["research"]`, which Research uses to show it.
+- `queue` and `entries` store `origin` (`research`) and `install_id` for relayed
+  submissions; both are null for everything else. Only the insert at submission time
+  writes them; the hourly reconcile must never touch them, or withdrawal stops working.
+
+### Withdraw
+
+`POST /withdraw` with the relay key and `{"id": "...", "install_id": "..."}`:
+
+- A queue row with that id, origin `research` and the same install id: the row is deleted.
+- A registry entry with origin `research` and the same install id: one commit deletes
+  `<folder>/<id>.md` and adds `{"id": ..., "outcome": "withdrawn"}` to `closed.json`, then
+  the registry row is deleted.
+- Answers: 200 `{status: withdrawn, id}`, also when it was withdrawn before; 404
+  `{status: not_found}` for an unknown id; 403 `{status: refused, reasons}` for an official
+  entry, one sent through the skill, one from another install, or one the team already
+  closed; 503 `{status: unavailable}` when GitHub or D1 fails, after which the same request
+  can be sent again.
+
+Pitfalls:
+
+- An id in `closed.json` must never be published again, or `sh kb check` fails and the site
+  stops building. The Worker refuses a submission whose title gives such an id (422, "give
+  it a different title").
+- An entry a maintainer publishes from the queue gets a registry row without `origin`, so
+  it cannot be withdrawn through the relay. To keep it withdrawable, note the queue row's
+  `install_id` before deleting the row, and once the registry has the entry (minute 17) set
+  `origin = 'research'` and that `install_id` on its `entries` row.
+
+### Reading through this domain
+
+`GET /index.json`, `/closed.json`, `/issues/<id>.md` and `/experiences/<id>.md` return the
+same path from the site (`site.base_url` in `schema/entries.json`): body, status and
+content type, cached at the edge for about a minute. Every other `GET` is 404. This lets
+Research read the knowledge base from the `algorover.ai` domain.
+
+### Columns for an existing database
+
+`schema.sql` creates fresh databases with the columns. Before deploying this version to
+the existing database, run each statement with
+`npx wrangler d1 execute agent-community --remote --command "<statement>"`:
+
+    ALTER TABLE entries ADD COLUMN origin TEXT;
+    ALTER TABLE entries ADD COLUMN install_id TEXT;
+    ALTER TABLE queue ADD COLUMN origin TEXT;
+    ALTER TABLE queue ADD COLUMN install_id TEXT;
+
 ## Where it runs
 
 The function runs in the Cloudflare account that holds the `algorover.ai` domain, at
@@ -140,7 +206,8 @@ and the commit to GitHub run only against the real services after deployment.
 4. Convert the private key to PKCS#8, which the Worker needs:
    `openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt -in app.pem -out app-pkcs8.pem`
 5. Secrets, each entered with `npx wrangler secret put <NAME>`:
-   `ANTHROPIC_API_KEY` and `GITHUB_APP_PRIVATE_KEY` (the PKCS#8 file's content).
+   `ANTHROPIC_API_KEY` and `GITHUB_APP_PRIVATE_KEY` (the PKCS#8 file's content), and
+   `RELAY_KEY` for the Research relay (see "Research relay").
 6. `npx wrangler deploy`. Put the Worker's address followed by `/submit` into
    `submit_url` in `schema/entries.json` and push; reporting is open once the site rebuilds.
 7. Delete the private key files from the computer.

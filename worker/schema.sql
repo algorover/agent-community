@@ -6,7 +6,10 @@ CREATE TABLE IF NOT EXISTS queue (
   submission_hash TEXT NOT NULL,
   path TEXT NOT NULL,
   text TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  -- 经 Research 中转的投稿是 research，同时记安装编号，撤回时核对；其他投稿两列都是空
+  origin TEXT,
+  install_id TEXT
 );
 
 -- 条目登记表：云函数查重和识别重发的依据。仓库是发布的地方，这张表每小时照网站索引对一次
@@ -20,5 +23,8 @@ CREATE TABLE IF NOT EXISTS entries (
   keywords TEXT NOT NULL,
   -- 投稿原文的指纹，只有经云函数发布的条目才有，用来认出同一份稿的重发
   submission_hash TEXT,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  -- 来源和安装编号，同队列表。每小时的核对不改这两列
+  origin TEXT,
+  install_id TEXT
 );

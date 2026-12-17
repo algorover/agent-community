@@ -1,7 +1,7 @@
 ---
 id: channel-unavailable-certificate
 title: "Install fails with channel_unavailable and a certificate cause"
-product: [live, research]
+product: [live]
 versions: "All plugin versions"
 os: [any]
 clients: [any]

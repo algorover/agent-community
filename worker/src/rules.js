@@ -147,22 +147,44 @@ const EXPERIENCE = {
     },
   },
 };
+// 只有经 Research 中转（带中转密钥）的经验稿才能带的两项：策略在目录里的编号和版本，结果由谁填写。
+// audiences 由审核决定，谁的投稿都不能带
+const RELAY_FIELDS = ["strategy_ref", "result_source"];
+const RELAY_HINT = "entry.strategy_ref and entry.result_source are accepted only from AlgoRover Research";
+const AUDIENCES_HINT = "entry.audiences is decided by the review and cannot be submitted";
+const RELAYED_EXPERIENCE = {
+  ...EXPERIENCE,
+  properties: {
+    ...EXPERIENCE.properties,
+    entry: {
+      ...EXPERIENCE.properties.entry,
+      properties: { ...EXPERIENCE.properties.entry.properties, strategy_ref: shared.strategy_ref, result_source: shared.result_source },
+    },
+  },
+};
 const validators = {
   issue: new Validator({ ...SUBMISSION, properties: { ...SUBMISSION.properties, kind: { const: "issue" } } }, "2020-12"),
   experience: new Validator(EXPERIENCE, "2020-12"),
 };
+const relayedExperience = new Validator(RELAYED_EXPERIENCE, "2020-12");
 
-// 没写 kind 的投稿按问题上报处理
-export function submissionProblems(submission) {
+// 没写 kind 的投稿按问题上报处理。relayed 表示请求带着正确的中转密钥
+export function submissionProblems(submission, { relayed = false } = {}) {
   const kind = submission?.kind ?? "issue";
   if (!Object.hasOwn(validators, kind)) return ["kind must be issue or experience"];
-  const result = validators[kind].validate(submission);
+  const validator = kind === "experience" && relayed ? relayedExperience : validators[kind];
+  const result = validator.validate(submission);
   if (result.valid) return [];
   const problems = result.errors.map((error) => `${error.instanceLocation}: ${error.error}`);
-  // 按旧规则写的经验稿没有过程这几项，校验器的原话看不出该补什么，前面加一句说明
+  // 校验器的原话看不出该补什么或为什么不收，前面加一句说明：按旧规则写的经验稿没有过程这几项；
+  // 只有中转能带的字段；审核才能定的字段
   const entry = submission?.entry;
-  const lacksProcess = kind === "experience" && entry && typeof entry === "object" && EXPERIENCE_PROCESS.some((field) => !Object.hasOwn(entry, field));
-  return lacksProcess ? [PROCESS_HINT, ...problems] : problems;
+  if (!entry || typeof entry !== "object") return problems;
+  const hints = [];
+  if (kind === "experience" && EXPERIENCE_PROCESS.some((field) => !Object.hasOwn(entry, field))) hints.push(PROCESS_HINT);
+  if (kind === "experience" && !relayed && RELAY_FIELDS.some((field) => Object.hasOwn(entry, field))) hints.push(RELAY_HINT);
+  if (Object.hasOwn(entry, "audiences")) hints.push(AUDIENCES_HINT);
+  return [...hints, ...problems];
 }
 
 // 拒收原因写进日志前，去掉里面引用的投稿原文：行内代码、链接地址、对方自己起的字段名

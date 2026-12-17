@@ -1,15 +1,25 @@
 import spec from "../../schema/entries.json" with { type: "json" };
 import { FOLDERS, chinaDay, compose, composeExperience, slug } from "./entry.js";
 import { answerPending } from "./answer.js";
-import { createFile, repoToken } from "./github.js";
+import { COMMIT_ATTEMPTS, commitTree, createFile, headSha, readFileIfExists, repoToken } from "./github.js";
 import { notifyPublished, notifyTeam } from "./notify.js";
-import { candidates, enqueue, findByTitle, findQueued, listKind, reconcile, record, reportedKeys, titleKey } from "./registry.js";
+import { candidates, dropEntry, dropQueued, enqueue, entryById, findByTitle, findQueued, listKind, queuedById, reconcile, record, reportedKeys, titleKey } from "./registry.js";
 import { review } from "./review.js";
 import { bodyProblems, loggable, secretProblems, submissionProblems } from "./rules.js";
 
 const MAX_BYTES = 16000;
 const DAY_SECONDS = 2 * 24 * 3600;
 const WEEK_SECONDS = 7 * 24 * 3600;
+// 撤回过的队列投稿记多久：同一撤回请求再来时照样回答已撤回
+const WITHDRAWN_SECONDS = 90 * 24 * 3600;
+// 经 Research 中转的投稿在登记表和队列里记的来源
+const RELAY_ORIGIN = "research";
+const CLOSED = "closed.json";
+const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const INSTALL_ID = /^[A-Za-z0-9_-]{8,64}$/;
+// 经本域名只读转发的网站文件：索引、已处理清单和单条条目。其他 GET 一律 404
+const READABLE = /^\/(?:index\.json|closed\.json|(?:issues|experiences)\/[a-z0-9]+(?:-[a-z0-9]+)*\.md)$/;
+const READ_CACHE_SECONDS = 60;
 
 function answer(status, body) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
@@ -26,13 +36,26 @@ async function sha256(text) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-// 限流：每个安装编号、每个 IP、全库各有每日上限。进模型审核之前就计数，刷稿也花不了多少审核费用
-async function overLimit(env, day, installId, ip) {
-  const counters = [
-    [`${day}:install:${installId}`, Number(env.LIMIT_PER_INSTALL)],
-    [`${day}:ip:${(await sha256(ip)).slice(0, 32)}`, Number(env.LIMIT_PER_IP)],
+// 没配的上限用默认值
+function limitOf(value, fallback) {
+  return value === undefined || value === "" ? fallback : Number(value);
+}
+
+// 限流：每个安装编号、每个 IP、全库各有每日上限。进模型审核之前就计数，刷稿也花不了多少审核费用。
+// 经 Research 中转的请求都来自 Research 的服务器：不按 IP 计，全库总量换成中转自己的每日总量；
+// 中转的试运行只占它自己按安装编号的每日计数
+async function limitCounters(env, day, installId, request, relayed, dryRun) {
+  if (relayed && dryRun) return [[`${day}:relay-dry-run:${installId}`, limitOf(env.LIMIT_RELAY_DRY_RUN, 20)]];
+  const install = [`${day}:install:${installId}`, Number(env.LIMIT_PER_INSTALL)];
+  if (relayed) return [install, [`${day}:relay`, limitOf(env.LIMIT_RELAY_TOTAL, 200)]];
+  return [
+    install,
+    [`${day}:ip:${(await sha256(clientIp(request, env))).slice(0, 32)}`, Number(env.LIMIT_PER_IP)],
     [`${day}:total`, Number(env.LIMIT_TOTAL)],
   ];
+}
+
+async function overLimit(env, counters) {
   const counts = await Promise.all(counters.map(([key]) => env.LIMITS.get(key)));
   if (counters.some(([, limit], i) => Number(counts[i] ?? 0) >= limit)) return true;
   await Promise.all(counters.map(([key], i) => env.LIMITS.put(key, String(Number(counts[i] ?? 0) + 1), { expirationTtl: DAY_SECONDS })));
@@ -47,7 +70,27 @@ function clientIp(request, env) {
   return request.headers.get("CF-Connecting-IP") ?? "unknown";
 }
 
-async function submit(request, env, ctx) {
+// 经 Research 中转的请求：云函数配了密钥 RELAY_KEY，请求头 X-Intake-Relay-Key 是同一个值。
+// 没配这个密钥时任何请求都不算中转。比较两边的摘要，所用时间与密钥内容无关
+async function isRelayed(request, env) {
+  const key = request.headers.get("X-Intake-Relay-Key");
+  if (!env.RELAY_KEY || !key) return false;
+  return (await sha256(key)) === (await sha256(env.RELAY_KEY));
+}
+
+// 仓库 main 上的 closed.json 里这个编号的处理结果；没列出时是 null
+async function closedOutcome(env, token, id) {
+  const file = await readFileIfExists(env, token, CLOSED);
+  const items = file ? JSON.parse(file.text) : [];
+  return items.find((item) => item?.id === id)?.outcome ?? null;
+}
+
+// closed.json 的写法：一项一行，和团队手写的格式一致，改动一目了然
+function closedText(items) {
+  return items.length ? `[\n${items.map((item) => `  ${JSON.stringify(item)}`).join(",\n")}\n]\n` : "[]\n";
+}
+
+async function submit(request, env, ctx, relayed) {
   const raw = await request.text();
   if (raw.length > MAX_BYTES) return reject(413, ["submission is too large"]);
   // JSON 写错是提交方的输入错误，按拒收回复
@@ -57,7 +100,7 @@ async function submit(request, env, ctx) {
   } catch {
     return reject(400, ["body must be JSON"]);
   }
-  const invalid = submissionProblems(submission);
+  const invalid = submissionProblems(submission, { relayed });
   if (invalid.length) return reject(400, invalid);
 
   const { entry, install_id: installId, kind = "issue", dry_run: dryRun = false } = submission;
@@ -67,6 +110,8 @@ async function submit(request, env, ctx) {
   // 文件名由标题算出：同一个标题永远是同一个文件，第二次写入会被 GitHub 拒绝
   const id = slug(entry.title, (await sha256(titleKey(entry.title))).slice(0, 6));
   const submissionHash = await sha256(JSON.stringify([kind, entry]));
+  // 中转来的稿在登记表和队列里记下来源和安装编号，撤回时核对；其他稿不记安装编号
+  const origin = relayed ? { origin: RELAY_ORIGIN, installId } : {};
   const published = { status: "published", id, page: `${spec.site.base_url}${folder}/${id}.html`, note: "The page appears about a minute after publishing." };
   const sameTitle = (other) => answer(200, {
     status: "duplicate",
@@ -98,7 +143,7 @@ async function submit(request, env, ctx) {
   }
   const remember = () => Promise.all(reported.map((key) => env.LIMITS.put(key, id, { expirationTtl: WEEK_SECONDS })));
 
-  if (await overLimit(env, day, installId, clientIp(request, env))) {
+  if (await overLimit(env, await limitCounters(env, day, installId, request, relayed, dryRun))) {
     return reject(429, ["daily submission limit reached; try again tomorrow"]);
   }
 
@@ -117,32 +162,146 @@ async function submit(request, env, ctx) {
   // 试运行到这里为止：各项检查和审核都走过了，不进队列、不发布、不提醒，也不记「这个安装报过这个码」
   if (dryRun) return answer(200, { status: "dry_run", id, note: "Passed every check. Nothing was stored or published." });
 
+  // 经验通过审核、全文适合在 Research 里展示、产品里又没有 research 时，条目带上 audiences: ["research"]
+  const audiences = kind === "experience" && verdict.research_suitable && !entry.product.includes("research") ? ["research"] : [];
+  const final = audiences.length ? composeExperience(entry, id, day, { audiences }).text : text;
+
   // 问题上报看 PUBLISH，经验分享看 PUBLISH_EXPERIENCES。是 queue 时，审核通过的投稿只进内部队列，
   // 由团队看过再放进仓库；是 public 时直接发布
   if ((kind === "experience" ? env.PUBLISH_EXPERIENCES : env.PUBLISH) !== "public") {
-    await enqueue(env.DB, kind, id, entry.title, submissionHash, `${folder}/${id}.md`, text, now);
+    await enqueue(env.DB, kind, id, entry.title, submissionHash, `${folder}/${id}.md`, final, now, origin);
     await remember();
     // 投稿已经存好，提醒在回复之后发；发不出去会记进云函数日志，不影响这次投稿
-    ctx.waitUntil(notifyTeam(env, { kind, id, path: `${folder}/${id}.md`, text, entry, summary: verdict.summary_zh }));
+    ctx.waitUntil(notifyTeam(env, { kind, id, path: `${folder}/${id}.md`, text: final, entry, summary: verdict.summary_zh }));
     return answer(202, received);
   }
-  const created = await createFile(env, await repoToken(env), `${folder}/${id}.md`, text, `${kind === "experience" ? "experience" : "report"}: ${id}`);
+  const token = await repoToken(env);
+  // closed.json 里的编号不能再成为已发布的条目，否则网站的检查不通过：撤回或团队处理过的标题要换一个
+  if (await closedOutcome(env, token, id)) {
+    return reject(422, ["a submission with this title was withdrawn or closed before; give it a different title"]);
+  }
+  const created = await createFile(env, token, `${folder}/${id}.md`, final, `${kind === "experience" ? "experience" : "report"}: ${id}`);
   // 审核期间另一份同标题的稿先写进去了
   if (!created) return sameTitle({ kind, id });
-  await record(env.DB, kind, id, entry, submissionHash, now);
+  await record(env.DB, kind, id, entry, submissionHash, now, origin);
   await remember();
   // 经验已经公开，群里的短消息在回复之后发；发不出去会记进云函数日志，不影响这次投稿
   if (kind === "experience") ctx.waitUntil(notifyPublished(env, { entry, summary: verdict.summary_zh, page: published.page }));
   return answer(201, published);
 }
 
+// 撤回：只认中转密钥，只撤经中转来、安装编号一致的稿。还在队列里的删队列行；已发布的在一次提交里
+// 删掉条目文件并在 closed.json 里记上 withdrawn，再删登记。官方条目和 skill 投来的稿撤不了
+async function withdraw(request, env) {
+  const raw = await request.text();
+  if (raw.length > MAX_BYTES) return reject(413, ["request is too large"]);
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return reject(400, ["body must be JSON"]);
+  }
+  const { id, install_id: installId } = body ?? {};
+  const shaped = body && typeof body === "object" && !Array.isArray(body) && Object.keys(body).every((key) => key === "id" || key === "install_id");
+  if (!shaped || typeof id !== "string" || id.length > 128 || !ID.test(id) || typeof installId !== "string" || !INSTALL_ID.test(installId)) {
+    return reject(400, ["body must be {id, install_id}: id in lowercase letters, digits and hyphens, install_id as in a submission"]);
+  }
+  const withdrawn = answer(200, { status: "withdrawn", id });
+  const refused = (reason) => answer(403, { status: "refused", reasons: [reason] });
+  const notYours = (row) =>
+    row.origin !== RELAY_ORIGIN
+      ? "only a submission shared through AlgoRover Research can be withdrawn this way"
+      : row.install_id !== installId
+        ? "this submission was shared by someone else"
+        : null;
+
+  const queued = await queuedById(env.DB, id);
+  if (queued) {
+    const reason = notYours(queued);
+    if (reason) return refused(reason);
+    await dropQueued(env.DB, id, installId);
+    await env.LIMITS.put(`withdrawn:${id}`, installId, { expirationTtl: WITHDRAWN_SECONDS });
+    return withdrawn;
+  }
+  const published = await entryById(env.DB, id);
+  if (published && !notYours(published)) {
+    await removePublished(env, published);
+    await dropEntry(env.DB, id);
+    return withdrawn;
+  }
+  // 不在队列也不是本人登记的条目：同一撤回请求再来时，看仓库的 closed.json 和撤回过的队列投稿
+  const outcome = await closedOutcome(env, await repoToken(env), id);
+  if (outcome === "withdrawn") return withdrawn;
+  if (outcome) return refused(`the AlgoRover team already handled this submission without publishing it (${outcome})`);
+  const queuedBy = await env.LIMITS.get(`withdrawn:${id}`);
+  if (queuedBy === installId) return withdrawn;
+  if (published) return refused(notYours(published));
+  if (queuedBy) return refused("this submission was shared by someone else");
+  return answer(404, { status: "not_found" });
+}
+
+// 一次提交里删掉条目文件、在 closed.json 里记上 withdrawn。main 在提交期间被推进时重读再试；
+// 文件已经不在、closed.json 已经列着时什么都不提交
+async function removePublished(env, entry) {
+  const token = await repoToken(env);
+  const path = `${FOLDERS[entry.kind]}/${entry.id}.md`;
+  for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt += 1) {
+    const head = await headSha(env, token);
+    const [file, closed] = await Promise.all([readFileIfExists(env, token, path, head), readFileIfExists(env, token, CLOSED, head)]);
+    const items = closed ? JSON.parse(closed.text) : [];
+    if (!Array.isArray(items)) throw new Error(`${CLOSED} is not a list`);
+    const changes = [];
+    if (file) changes.push({ path, text: null });
+    if (!items.some((item) => item?.id === entry.id)) changes.push({ path: CLOSED, text: closedText([...items, { id: entry.id, outcome: "withdrawn" }]) });
+    if (!changes.length) return;
+    if (await commitTree(env, token, head, changes, `withdraw: ${entry.id}`)) return;
+  }
+  throw new Error("main kept moving; nothing was withdrawn");
+}
+
+// 只读转发：网站上的同一路径，正文、状态码和内容类型原样给出，在边缘缓存约一分钟。
+// 让客户端从 algorover.ai 域名读知识库
+async function mirror(pathname) {
+  const response = await fetch(`${spec.site.base_url}${pathname.slice(1)}`, {
+    cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": READ_CACHE_SECONDS, 404: READ_CACHE_SECONDS, "500-599": 0 } },
+  });
+  return new Response(response.body, {
+    status: response.status,
+    headers: {
+      "Content-Type": response.headers.get("Content-Type") ?? "application/octet-stream",
+      "Cache-Control": `public, max-age=${READ_CACHE_SECONDS}`,
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
-    if (request.method !== "POST" || pathname !== "/submit") return answer(404, { status: "not_found" });
+    if (request.method === "GET" && READABLE.test(pathname)) {
+      try {
+        return await mirror(pathname);
+      } catch (error) {
+        console.error(`read failed: ${error.message}`);
+        return answer(503, { status: "unavailable", reasons: ["the knowledge base could not be read right now"] });
+      }
+    }
+    if (request.method !== "POST" || (pathname !== "/submit" && pathname !== "/withdraw")) return answer(404, { status: "not_found" });
+    const relayed = await isRelayed(request, env);
+    // 撤回只认中转密钥；没有时和不存在的地址一样回 404
+    if (pathname === "/withdraw") {
+      if (!relayed) return answer(404, { status: "not_found" });
+      // 出错时对外只说暂时不可用；已发布条目的删除和 closed.json 的改动在同一次提交里，不会只做一半
+      try {
+        return await withdraw(request, env);
+      } catch (error) {
+        console.error(`withdraw failed: ${error.message}`);
+        return answer(503, { status: "unavailable", reasons: ["the withdrawal could not be completed right now; send the same request again later"] });
+      }
+    }
     // 审核或发布中途出错时不发布任何内容，对外只说暂时不可用；原因记在云函数自己的日志里，不含投稿原文
     try {
-      return await submit(request, env, ctx);
+      return await submit(request, env, ctx, relayed);
     } catch (error) {
       console.error(`intake failed: ${error.message}`);
       return answer(503, { status: "unavailable", reasons: ["review is unavailable right now; nothing was published"] });

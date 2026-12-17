@@ -39,8 +39,9 @@ export function compose(entry, id, day) {
   return render(meta, HEADINGS, [entry.symptom, PENDING_CAUSE, PENDING_FIX]);
 }
 
-// 用户分享的经验：永远标成用户自述，没有修复动作
-export function composeExperience(entry, id, day) {
+// 用户分享的经验：永远标成用户自述，没有修复动作。strategy_ref 和 result_source 只有中转来的稿才有；
+// audiences 由审核决定（全文适合在 Research 里展示时是 ["research"]）。没有的字段不写进条目
+export function composeExperience(entry, id, day, { audiences = [] } = {}) {
   const meta = {
     id,
     title: entry.title,
@@ -48,9 +49,12 @@ export function composeExperience(entry, id, day) {
     versions: entry.versions,
     exchanges: entry.exchanges ?? [],
     strategy: entry.strategy ?? "",
+    ...(entry.strategy_ref ? { strategy_ref: { slug: entry.strategy_ref.slug, version: entry.strategy_ref.version } } : {}),
     method: entry.method,
     keywords: entry.keywords,
     result_type: entry.result_type,
+    ...(entry.result_source ? { result_source: entry.result_source } : {}),
+    ...(audiences.length ? { audiences } : {}),
     source: "user",
     status: "self_reported",
     updated: day,

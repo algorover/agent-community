@@ -49,6 +49,28 @@ AlgoRover Research. Each file under `issues/` is one known issue with its cause 
 - To test the intake function without adding to the queue, see `worker/README.md`,
   section Dry run.
 
+## Research relay
+
+- The hosted Research service is a trusted relay. Its tools read the knowledge base and
+  submit users' experiences through the intake function, with the secret `RELAY_KEY` in
+  the header `X-Intake-Relay-Key`. Its users are not trusted: their text goes through the
+  same rules and review as any other submission.
+- Only the relay may set `strategy_ref` and `result_source` on an experience. Nobody
+  submits `audiences`: the review adds `audiences: ["research"]` to an accepted experience
+  that does not name Research but could be shown inside it.
+- `/withdraw` touches only what the relay sent for the same install: a queue row, or a
+  published entry that one commit deletes and lists in `closed.json` as `withdrawn`.
+  Official entries and submissions from the skill cannot be withdrawn.
+- The intake function also serves `index.json`, `closed.json` and entry files read-only
+  from the site, so that clients read from the `algorover.ai` domain.
+- Research shows issues whose `product` holds `research`, and experiences whose `product`
+  holds `research` or that carry `audiences: ["research"]`. An issue with
+  `product: [research]` is shown inside a product listed in public plugin directories: it
+  never mentions AlgoRover Live, redeem or invite codes, upgrades, exchange accounts or API
+  keys, never uses the words deploy, live trading or order, and its fix uses only actions
+  that Research has. The tests check this.
+- Details are in `worker/README.md`, section Research relay.
+
 ## Writing
 
 Only maintainers write to this repository. Pull requests from outside are not accepted.

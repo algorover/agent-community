@@ -43,7 +43,12 @@ GITHUB_APP_INSTALLATION_ID = "191929347"
 LIMIT_PER_INSTALL = "3"
 LIMIT_PER_IP = "5"
 LIMIT_TOTAL = "50"
+# 经 Research 中转（带 RELAY_KEY）的投稿不按 IP 计，也不占上面的全库总量：中转全部每天最多收多少条，
+# 中转的试运行按每个安装编号每天最多多少次（不占任何其他计数）
+LIMIT_RELAY_TOTAL = "200"
+LIMIT_RELAY_DRY_RUN = "20"
 
 # 下面两项是密钥，用 wrangler secret put 录入，不写在文件里：
 # ANTHROPIC_API_KEY、GITHUB_APP_PRIVATE_KEY（PKCS#8 格式）
 # LARK_WEBHOOK 也按密钥录入：飞书群里自定义机器人的地址，内部队列来新投稿时往群里发消息
+# RELAY_KEY 也按密钥录入：Research 中转用的共用密钥，和 Research 那边配置的值相同。不录入时没有请求算中转，撤回接口一律 404

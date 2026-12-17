@@ -1,7 +1,7 @@
 ---
 id: runtime-update-required
 title: "Runtime status shows state=update_required"
-product: [live, research]
+product: [live]
 versions: "All plugin versions"
 os: [any]
 clients: [any]

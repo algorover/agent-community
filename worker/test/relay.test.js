@@ -1,0 +1,425 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+
+import { chinaDay } from "../src/entry.js";
+import { reconcile } from "../src/registry.js";
+
+// 中转、只读转发和撤回走一遍完整的云函数：D1、KV、GitHub、审核模型和网站都换成本机的替身
+const root = new URL("../../", import.meta.url);
+const SCHEMA = readFileSync(new URL("worker/schema.sql", root), "utf8");
+const SITE = "https://algorover.github.io/agent-community/";
+const KEY = "relay-secret";
+const INSTALL = "0123456789abcdef0123456789abcdef";
+const PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" });
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+// D1 的替身。node:sqlite 只按位置绑定匿名参数：把 ?1 这样的编号参数展开成按出现顺序的 ?
+function d1() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(SCHEMA);
+  const statement = (sql, args = []) => {
+    const order = [];
+    const plain = sql.replace(/\?(\d+)/g, (_, n) => {
+      order.push(Number(n) - 1);
+      return "?";
+    });
+    const values = () => {
+      const list = order.map((i) => args[i]);
+      if (list.includes(undefined)) throw new Error("D1_TYPE_ERROR: undefined is not a supported value");
+      return list;
+    };
+    const run = () => db.prepare(plain).run(...values());
+    return {
+      bind: (...next) => statement(sql, next),
+      first: async () => db.prepare(plain).get(...values()) ?? null,
+      all: async () => ({ results: db.prepare(plain).all(...values()) }),
+      run: async () => run(),
+      runNow: run,
+    };
+  };
+  return {
+    db,
+    prepare: (sql) => statement(sql),
+    batch: async (list) => {
+      db.exec("BEGIN");
+      try {
+        const results = list.map((item) => item.runNow());
+        db.exec("COMMIT");
+        return results;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+}
+
+function kv() {
+  const map = new Map();
+  return { map, get: async (key) => map.get(key) ?? null, put: async (key, value) => void map.set(key, value) };
+}
+
+// GitHub 的替身：只有 main 一个分支，提交、树和文件都在内存里；log 记下 main 上每次提交的说明
+function github(files) {
+  let next = 0;
+  const id = () => `sha${(next += 1)}`;
+  const blobs = new Map();
+  const trees = new Map();
+  const commits = new Map();
+  const blob = (text) => {
+    const sha = id();
+    blobs.set(sha, text);
+    return sha;
+  };
+  const tree = (map) => {
+    const sha = id();
+    trees.set(sha, map);
+    return sha;
+  };
+  let main = id();
+  commits.set(main, { tree: tree(new Map(Object.entries(files).map(([path, text]) => [path, blob(text)]))), parents: [] });
+  const at = (ref) => trees.get(commits.get(ref === "main" ? main : ref).tree);
+  const log = [];
+  return {
+    log,
+    files: () => Object.fromEntries([...at("main")].map(([path, sha]) => [path, blobs.get(sha)])),
+    // 别人往 main 推了一个提交，改了或加了一个文件
+    push(path, text, message) {
+      const sha = id();
+      commits.set(sha, { tree: tree(new Map([...at("main"), [path, blob(text)]])), parents: [main] });
+      main = sha;
+      log.push(message);
+    },
+    async handle(url, init = {}) {
+      const method = init.method ?? "GET";
+      const body = init.body ? JSON.parse(init.body) : null;
+      if (url.pathname.startsWith("/app/installations/")) return json(201, { token: "installation-token" });
+      const path = url.pathname.replace("/repos/algorover/agent-community", "");
+      if (path === "/git/ref/heads/main") return json(200, { object: { sha: main } });
+      if (path.startsWith("/contents/") && method === "GET") {
+        const sha = at(url.searchParams.get("ref") ?? "main").get(path.slice("/contents/".length));
+        return sha ? json(200, { content: btoa(String.fromCharCode(...new TextEncoder().encode(blobs.get(sha)))), sha }) : json(404, { message: "Not Found" });
+      }
+      if (path.startsWith("/contents/") && method === "PUT") {
+        const name = path.slice("/contents/".length);
+        if (at("main").has(name)) return json(422, { message: 'Invalid request.\n\n"sha" wasn\'t supplied.' });
+        const text = new TextDecoder().decode(Uint8Array.from(atob(body.content), (char) => char.charCodeAt(0)));
+        const sha = id();
+        commits.set(sha, { tree: tree(new Map([...at("main"), [name, blob(text)]])), parents: [main] });
+        main = sha;
+        log.push(body.message);
+        return json(201, {});
+      }
+      if (path.startsWith("/git/commits/") && method === "GET") return json(200, { tree: { sha: commits.get(path.split("/").pop()).tree } });
+      if (path === "/git/trees" && method === "POST") {
+        const map = new Map(trees.get(body.base_tree));
+        for (const item of body.tree) {
+          if (item.sha === null && !map.delete(item.path)) return json(422, { message: "path is not in the tree" });
+          if (item.sha !== null) map.set(item.path, blob(item.content));
+        }
+        return json(201, { sha: tree(map) });
+      }
+      if (path === "/git/commits" && method === "POST") {
+        const sha = id();
+        commits.set(sha, { tree: body.tree, parents: body.parents, message: body.message });
+        return json(201, { sha });
+      }
+      if (path === "/git/refs/heads/main" && method === "PATCH") {
+        const commit = commits.get(body.sha);
+        if (commit.parents[0] !== main) return json(422, { message: "Update is not a fast forward" });
+        main = body.sha;
+        log.push(commit.message);
+        return json(200, {});
+      }
+      throw new Error(`unexpected GitHub call ${method} ${url}`);
+    },
+  };
+}
+
+// 审核模型的判定、网站上的文件和 GitHub 仓库，每个测试自己设
+const world = { verdict: null, reviews: 0, site: {}, repo: null };
+globalThis.fetch = async (input, init) => {
+  const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+  if (url.hostname === "api.anthropic.com") {
+    world.reviews += 1;
+    const content = [{ type: "text", text: JSON.stringify(world.verdict) }];
+    return json(200, { id: "msg_test", type: "message", role: "assistant", model: "claude-haiku-5-5", content, stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
+  }
+  if (url.hostname === "api.github.com") return world.repo.handle(url, init);
+  if (url.hostname === "lark.invalid") return json(200, { code: 0 });
+  if (url.href.startsWith(SITE)) {
+    const file = world.site[url.href.slice(SITE.length)];
+    return file
+      ? new Response(file.body, { status: 200, headers: { "Content-Type": file.type } })
+      : new Response("<h1>Not found</h1>", { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } });
+  }
+  throw new Error(`unexpected fetch ${url}`);
+};
+const worker = (await import("../src/index.js")).default;
+
+const ACCEPT = { verdict: "accept", categories: [], duplicate_of: null, reason: "Fine.", summary_zh: "一次回测的心得。", research_suitable: true };
+
+function environment(overrides = {}) {
+  world.verdict = ACCEPT;
+  world.reviews = 0;
+  world.site = {};
+  world.repo = github({ "closed.json": "[]\n", "issues/research-sign-in-required.md": "official\n" });
+  return {
+    DB: d1(),
+    LIMITS: kv(),
+    ANTHROPIC_API_KEY: "test-key",
+    GITHUB_APP_PRIVATE_KEY: PEM,
+    GITHUB_APP_ID: "1",
+    GITHUB_APP_INSTALLATION_ID: "2",
+    GITHUB_OWNER: "algorover",
+    GITHUB_REPO: "agent-community",
+    PUBLISH: "queue",
+    PUBLISH_EXPERIENCES: "public",
+    LIMIT_PER_INSTALL: "3",
+    LIMIT_PER_IP: "5",
+    LIMIT_TOTAL: "50",
+    LIMIT_RELAY_TOTAL: "200",
+    LIMIT_RELAY_DRY_RUN: "20",
+    LARK_WEBHOOK: "https://lark.invalid/hook",
+    RELAY_KEY: KEY,
+    ...overrides,
+  };
+}
+
+const pending = [];
+const ctx = { waitUntil: (promise) => pending.push(promise) };
+
+async function send(env, method, path, body, key) {
+  const headers = { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.7", ...(key ? { "X-Intake-Relay-Key": key } : {}) };
+  const response = await worker.fetch(new Request(`https://community.algorover.ai${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, ctx);
+  await Promise.all(pending.splice(0));
+  return response;
+}
+const post = (env, path, body, key) => send(env, "POST", path, body, key);
+const read = (env, path) => send(env, "GET", path);
+
+const SHARED = {
+  kind: "experience",
+  install_id: INSTALL,
+  consent: { agreed: true },
+  entry: {
+    title: "Judging a grid backtest the same way for every variant",
+    product: ["research"],
+    versions: "Research 0.3.0",
+    exchanges: ["binance"],
+    strategy: "Grid",
+    strategy_ref: { slug: "grid-classic", version: "1.2.0" },
+    result_source: "research_verified",
+    method: "Kept a change only when the same 365 days got no worse.",
+    keywords: ["grid", "same window"],
+    result_type: "backtest",
+    setup: "A grid strategy on one pair, backtested in Research over 365 days with its published preset.",
+    path: "First the published spacing, then a narrower one, then a wider one, each over the same 365 days.",
+    dropped: "The narrower spacing, because fees took most of what the extra trades made.",
+    result: "The 365-day backtest returned a few percent with a single-digit maximum drawdown over 57 trades.",
+    takeaway: "Running every variant over the same window made them easy to compare, and fees mattered more than spacing.",
+  },
+};
+const { strategy_ref: _ref, result_source: _source, ...plainEntry } = SHARED.entry;
+const FROM_SKILL = { ...SHARED, install_id: "skill-install-0001", entry: { ...plainEntry, title: "Grid spacing notes from one quiet month", product: ["live"] } };
+const day = chinaDay(new Date());
+const row = (env, table, id) => env.DB.db.prepare(`SELECT origin, install_id FROM ${table} WHERE id = ?`).get(id) ?? null;
+
+test("reads are forwarded from the site on the Worker's own domain", async () => {
+  const env = environment();
+  world.site["index.json"] = { body: '{"entries":[]}', type: "application/json; charset=utf-8" };
+  world.site["issues/research-sign-in-required.md"] = { body: "# entry\n", type: "text/markdown; charset=utf-8" };
+  const index = await read(env, "/index.json");
+  assert.equal(index.status, 200);
+  assert.equal(index.headers.get("Content-Type"), "application/json; charset=utf-8");
+  assert.equal(await index.text(), '{"entries":[]}');
+  const entry = await read(env, "/issues/research-sign-in-required.md");
+  assert.equal(entry.headers.get("Content-Type"), "text/markdown; charset=utf-8");
+  assert.equal(await entry.text(), "# entry\n");
+  const missing = await read(env, "/experiences/no-such-entry.md");
+  assert.equal(missing.status, 404);
+  assert.match(missing.headers.get("Content-Type"), /text\/html/);
+  for (const path of ["/llms.txt", "/", "/submit", "/issues/Upper.md", "/issues/a/b.md", "/experiences/x.html", "/closed.json.bak"]) {
+    const answer = await read(env, path);
+    assert.equal(answer.status, 404, path);
+    assert.deepEqual(await answer.json(), { status: "not_found" }, path);
+  }
+  assert.equal((await post(env, "/index.json", {})).status, 404);
+});
+
+test("withdraw is not there without the relay key", async () => {
+  for (const [key, secret] of [[undefined, KEY], ["wrong", KEY], [KEY, undefined], [KEY, ""]]) {
+    const env = environment({ RELAY_KEY: secret });
+    const answer = await post(env, "/withdraw", { id: "some-entry-abc123", install_id: INSTALL }, key);
+    assert.equal(answer.status, 404, `${key} ${secret}`);
+    assert.deepEqual(await answer.json(), { status: "not_found" });
+  }
+});
+
+test("a relayed dry run counts only against its own per-install counter", async () => {
+  const env = environment();
+  const answer = await post(env, "/submit", { ...SHARED, dry_run: true }, KEY);
+  assert.equal(answer.status, 200);
+  assert.equal((await answer.json()).status, "dry_run");
+  assert.equal(world.reviews, 1);
+  assert.deepEqual([...env.LIMITS.map.keys()], [`${day}:relay-dry-run:${INSTALL}`]);
+  assert.deepEqual(world.repo.log, []);
+});
+
+test("a dry run without the relay key keeps today's counters", async () => {
+  const env = environment();
+  const answer = await post(env, "/submit", { ...FROM_SKILL, dry_run: true });
+  assert.equal(answer.status, 200);
+  const keys = [...env.LIMITS.map.keys()];
+  assert.equal(keys.length, 3);
+  assert.ok(keys.includes(`${day}:install:skill-install-0001`) && keys.includes(`${day}:total`) && keys.some((key) => key.startsWith(`${day}:ip:`)));
+});
+
+test("relay-only fields without the relay key, and audiences from anyone, are refused", async () => {
+  const env = environment();
+  const answer = await post(env, "/submit", SHARED);
+  assert.equal(answer.status, 400);
+  const body = await answer.json();
+  assert.equal(body.status, "rejected");
+  assert.match(body.reasons[0], /accepted only from AlgoRover Research/);
+  const chosen = await post(env, "/submit", { ...SHARED, entry: { ...SHARED.entry, audiences: ["research"] } }, KEY);
+  assert.equal(chosen.status, 400);
+  assert.equal(world.reviews, 0);
+  assert.deepEqual([...env.LIMITS.map.keys()], []);
+});
+
+test("a relayed experience is published with its fields, and the registry remembers where it came from", async () => {
+  const env = environment();
+  const answer = await post(env, "/submit", SHARED, KEY);
+  assert.equal(answer.status, 201);
+  const { status, id } = await answer.json();
+  assert.equal(status, "published");
+  const text = world.repo.files()[`experiences/${id}.md`];
+  assert.match(text, /\nstrategy_ref: \{"slug":"grid-classic","version":"1.2.0"\}\n/);
+  assert.match(text, /\nresult_source: "research_verified"\n/);
+  assert.doesNotMatch(text, /audiences/);
+  assert.deepEqual({ ...row(env, "entries", id) }, { origin: "research", install_id: INSTALL });
+  assert.deepEqual([...env.LIMITS.map.keys()].sort(), [`${day}:install:${INSTALL}`, `${day}:relay`].sort());
+});
+
+test("an experience the review finds suitable for Research carries audiences when its product lacks research", async () => {
+  const env = environment();
+  const answer = await post(env, "/submit", FROM_SKILL);
+  assert.equal(answer.status, 201);
+  const { id } = await answer.json();
+  assert.match(world.repo.files()[`experiences/${id}.md`], /\nresult_type: "backtest"\naudiences: \["research"\]\nsource: "user"\n/);
+  assert.deepEqual({ ...row(env, "entries", id) }, { origin: null, install_id: null });
+  world.verdict = { ...ACCEPT, research_suitable: false };
+  const other = await post(env, "/submit", { ...FROM_SKILL, entry: { ...FROM_SKILL.entry, title: "Grid spacing notes from a second quiet month" } });
+  assert.doesNotMatch(world.repo.files()[`experiences/${(await other.json()).id}.md`], /audiences/);
+});
+
+test("withdrawing a published entry deletes it and closes it in one commit", async () => {
+  const env = environment();
+  const { id } = await (await post(env, "/submit", SHARED, KEY)).json();
+  const commits = world.repo.log.length;
+  const stranger = await post(env, "/withdraw", { id, install_id: "ffffffffffffffffffffffffffffffff" }, KEY);
+  assert.equal(stranger.status, 403);
+  assert.equal((await stranger.json()).status, "refused");
+  const answer = await post(env, "/withdraw", { id, install_id: INSTALL }, KEY);
+  assert.equal(answer.status, 200);
+  assert.deepEqual(await answer.json(), { status: "withdrawn", id });
+  assert.deepEqual(world.repo.log.slice(commits), [`withdraw: ${id}`]);
+  assert.equal(world.repo.files()[`experiences/${id}.md`], undefined);
+  assert.equal(world.repo.files()["closed.json"], `[\n  {"id":"${id}","outcome":"withdrawn"}\n]\n`);
+  assert.equal(row(env, "entries", id), null);
+  const again = await post(env, "/withdraw", { id, install_id: INSTALL }, KEY);
+  assert.equal(again.status, 200);
+  assert.equal(world.repo.log.length, commits + 1);
+  // 同一个标题再投就是同一个编号：closed.json 里的编号不能再发布，否则网站的检查不通过
+  const resent = await post(env, "/submit", SHARED, KEY);
+  assert.equal(resent.status, 422);
+  assert.match((await resent.json()).reasons[0], /different title/);
+  assert.equal(world.repo.files()[`experiences/${id}.md`], undefined);
+});
+
+test("withdrawing keeps what others added to closed.json and survives main moving", async () => {
+  const env = environment();
+  const { id } = await (await post(env, "/submit", SHARED, KEY)).json();
+  // 撤回之前团队在 closed.json 里记过一项；撤回的第一次提交正要落到 main 上时，别人又推了一个提交
+  world.repo.push("closed.json", '[\n  {"id": "vague-report-def456", "outcome": "unclear"}\n]\n', "close: vague-report-def456");
+  const repo = world.repo;
+  const handle = repo.handle.bind(repo);
+  let moved = false;
+  repo.handle = async (url, init = {}) => {
+    if (!moved && url.pathname.endsWith("/git/refs/heads/main") && init.method === "PATCH") {
+      moved = true;
+      repo.push("notes.md", "x", "someone else");
+    }
+    return handle(url, init);
+  };
+  const answer = await post(env, "/withdraw", { id, install_id: INSTALL }, KEY);
+  assert.equal(answer.status, 200);
+  assert.ok(moved);
+  const files = repo.files();
+  assert.equal(files["notes.md"], "x");
+  assert.equal(files[`experiences/${id}.md`], undefined);
+  assert.deepEqual(JSON.parse(files["closed.json"]), [{ id: "vague-report-def456", outcome: "unclear" }, { id, outcome: "withdrawn" }]);
+  assert.deepEqual(repo.log.slice(-2), ["someone else", `withdraw: ${id}`]);
+});
+
+test("withdrawing a queued submission deletes only its queue row", async () => {
+  const env = environment({ PUBLISH_EXPERIENCES: "queue" });
+  const sent = await post(env, "/submit", SHARED, KEY);
+  assert.equal(sent.status, 202);
+  const { id } = await sent.json();
+  assert.deepEqual({ ...row(env, "queue", id) }, { origin: "research", install_id: INSTALL });
+  assert.match(env.DB.db.prepare("SELECT text FROM queue WHERE id = ?").get(id).text, /result_source: "research_verified"/);
+  assert.equal((await post(env, "/withdraw", { id, install_id: "ffffffffffffffffffffffffffffffff" }, KEY)).status, 403);
+  const answer = await post(env, "/withdraw", { id, install_id: INSTALL }, KEY);
+  assert.equal(answer.status, 200);
+  assert.equal(row(env, "queue", id), null);
+  assert.deepEqual(world.repo.log, []);
+  assert.equal((await post(env, "/withdraw", { id, install_id: INSTALL }, KEY)).status, 200);
+  assert.equal((await post(env, "/withdraw", { id, install_id: "ffffffffffffffffffffffffffffffff" }, KEY)).status, 403);
+});
+
+test("official entries and submissions from the skill cannot be withdrawn", async () => {
+  const env = environment();
+  const { id } = await (await post(env, "/submit", FROM_SKILL)).json();
+  env.DB.db.prepare("INSERT INTO entries (id, kind, title, title_key, error_codes, keywords, created_at) VALUES ('research-sign-in-required', 'issue', 'Sign-in', 'sign-in', '[]', '[]', 0)").run();
+  for (const known of [id, "research-sign-in-required"]) {
+    const answer = await post(env, "/withdraw", { id: known, install_id: INSTALL }, KEY);
+    assert.equal(answer.status, 403, known);
+    assert.match((await answer.json()).reasons[0], /only a submission shared through AlgoRover Research/);
+  }
+  assert.ok(world.repo.files()[`experiences/${id}.md`]);
+  const unknown = await post(env, "/withdraw", { id: "no-such-entry-abc123", install_id: INSTALL }, KEY);
+  assert.equal(unknown.status, 404);
+  assert.deepEqual(await unknown.json(), { status: "not_found" });
+  for (const body of [{ id: "Bad Id", install_id: INSTALL }, { id }, { id, install_id: INSTALL, extra: 1 }, [id]]) {
+    assert.equal((await post(env, "/withdraw", body, KEY)).status, 400, JSON.stringify(body));
+  }
+});
+
+test("the hourly reconcile keeps origin and install id", async () => {
+  const env = environment();
+  const { id } = await (await post(env, "/submit", SHARED, KEY)).json();
+  const listed = { id, title: "Judging a grid backtest the same way for every variant, edited", keywords: ["grid"], error_codes: [] };
+  world.site["index.json"] = { body: JSON.stringify({ entries: [], experiences: [listed] }), type: "application/json" };
+  await reconcile(env, new Date(Date.now() + 2 * 3600 * 1000));
+  const kept = env.DB.db.prepare("SELECT title, origin, install_id FROM entries WHERE id = ?").get(id);
+  assert.deepEqual({ ...kept }, { title: listed.title, origin: "research", install_id: INSTALL });
+});
+
+test("the statements in README.md bring an existing database to schema.sql", () => {
+  // 加列之前的两张表，和部署时建好的一样
+  const before = `CREATE TABLE queue (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title_key TEXT NOT NULL UNIQUE, submission_hash TEXT NOT NULL, path TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE entries (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, title_key TEXT NOT NULL UNIQUE, error_codes TEXT NOT NULL, keywords TEXT NOT NULL, submission_hash TEXT, created_at INTEGER NOT NULL);`;
+  const statements = readFileSync(new URL("worker/README.md", root), "utf8").match(/ALTER TABLE \w+ ADD COLUMN \w+ TEXT;/g);
+  assert.equal(statements.length, 4);
+  const old = new DatabaseSync(":memory:");
+  old.exec(before);
+  for (const statement of statements) old.exec(statement);
+  const fresh = d1().db;
+  const columns = (db, table) => db.prepare(`PRAGMA table_info(${table})`).all().map((column) => `${column.name} ${column.type} ${column.notnull}`);
+  for (const table of ["queue", "entries"]) assert.deepEqual(columns(old, table), columns(fresh, table), table);
+});
