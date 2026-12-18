@@ -105,7 +105,8 @@ async function submit(request, env, ctx) {
   }
   const remember = () => Promise.all(reported.map((key) => env.LIMITS.put(key, id, { expirationTtl: WEEK_SECONDS })));
 
-  if (await overLimit(env, day, installId, clientIp(request, env))) {
+  // 团队投稿已经核对过团队密钥，只有团队自己的定时任务发得出，不占用户的每日上限
+  if (!team && await overLimit(env, day, installId, clientIp(request, env))) {
     return reject(429, ["daily submission limit reached; try again tomorrow"]);
   }
 
