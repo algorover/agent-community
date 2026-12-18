@@ -237,18 +237,6 @@ status: team_run
 updated: "2026-12-18"
 ---
 
-## 1. Strategy Logic
-
-The strategy buys oversold dips in HYPE on 2-hour bars and sells overbought rallies.
-
-## 2. Settings and Rules
-
-- **Exchanges**: Binance and OKX in AlgoRover Live.
-
-## 3. Backtest Results
-
-AlgoRover, 365 days: return -5.65%, 81 closed trades.
-
 ## 1. 策略基础逻辑
 
 策略在 HYPE 的 2 小时线上低位买入、高位卖出。
@@ -260,6 +248,18 @@ AlgoRover, 365 days: return -5.65%, 81 closed trades.
 ## 3. 回测效果
 
 AlgoRover 365 天：收益 -5.65%，平仓 81 笔。
+
+## 1. Strategy Logic
+
+The strategy buys oversold dips in HYPE on 2-hour bars and sells overbought rallies.
+
+## 2. Settings and Rules
+
+- **Exchanges**: Binance and OKX in AlgoRover Live.
+
+## 3. Backtest Results
+
+AlgoRover, 365 days: return -5.65%, 81 closed trades.
 """
 
 
@@ -313,7 +313,7 @@ class ExperienceTest(EntryTest):
         self.assertNotIn("Shared by a user", page)
         self.assertIn("HYPE 2 小时均值回归", page)
         self.assertEqual(index["experiences"][0]["summary"],
-                         "The strategy buys oversold dips in HYPE on 2-hour bars and sells overbought rallies.")
+                         "策略在 HYPE 的 2 小时线上低位买入、高位卖出。")
         self.assertIn("## Team strategy notes", (site / "llms.txt").read_text(encoding="utf-8"))
 
     def test_status_follows_source(self):
@@ -327,7 +327,7 @@ class ExperienceTest(EntryTest):
         path = self.root / "experiences" / "sample-experience.md"
         path.write_text(EXPERIENCE.replace("source: user", "source: team").replace("status: self_reported", "status: team_run"), encoding="utf-8")
         problems = community.read(self.root, Path("experiences/sample-experience.md"))["problems"]
-        self.assertTrue(problems[0].startswith("second-level headings must be exactly, in order: 1. Strategy Logic"))
+        self.assertTrue(problems[0].startswith("second-level headings must be exactly, in order: 1. 策略基础逻辑"))
         path.write_text(TEAM_NOTE.replace("source: team", "source: user").replace("status: team_run", "status: self_reported"), encoding="utf-8")
         problems = community.read(self.root, Path("experiences/sample-experience.md"))["problems"]
         self.assertTrue(problems[0].startswith("second-level headings must be exactly, in order: Setup"))
