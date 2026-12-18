@@ -77,6 +77,8 @@
       "headings": ["Setup", "Path", "Dropped", "Result", "Takeaway"],
       "earlier_headings": ["Setup", "Result", "Takeaway"],
       "notice": "Shared by a user. Any result on this page is the user's own account of one run and has not been verified by AlgoRover. Past results do not predict future results. Nothing here is investment advice.",
+      "team_notice": "Run by an automated job of the AlgoRover team on a strategy from the public catalog. It records what those runs did, not anyone's own trading, and it is not a recommendation of the strategy or its settings. Past results do not predict future results. Nothing here is investment advice.",
+      "statuses": {"user": "self_reported", "team": "team_run"},
       "frontmatter": {
         "type": "object",
         "additionalProperties": false,
@@ -91,8 +93,8 @@
           "method": {"type": "string", "minLength": 20, "maxLength": 200},
           "keywords": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 2, "maxLength": 60}},
           "result_type": {"enum": ["none", "backtest", "paper", "live"]},
-          "source": {"enum": ["user"]},
-          "status": {"enum": ["self_reported"]},
+          "source": {"enum": ["user", "team"]},
+          "status": {"enum": ["self_reported", "team_run"]},
           "updated": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"}
         }
       }

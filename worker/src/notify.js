@@ -47,8 +47,8 @@ ${text}</entry>`;
 }
 
 // 经验分享过审后直接公开时发的短消息：只告诉群里有人分享了什么，不需要谁处理
-export function publishedMessage({ entry, summary, page }) {
-  return `【agent社群】有用户分享了一条经验，已公开
+export function publishedMessage({ entry, summary, page, source = "user" }) {
+  return `【agent社群】${source === "team" ? "团队的自动任务投了一条策略核对" : "有用户分享了一条经验"}，已公开
 
 ${summary}
 

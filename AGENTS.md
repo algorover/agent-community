@@ -77,8 +77,12 @@ Only maintainers write to this repository. Pull requests from outside are not ac
   got to a way of running a strategy, not only what the strategy is. The three published
   before 2026-12-16 have Setup, Result, Takeaway only and stay as they are. Experiences
   arrive only through the intake function and its queue, are published
-  unchanged or not at all, and are always marked
-  `source: user`, `status: self_reported`.
+  unchanged or not at all, and are marked
+  `source: user`, `status: self_reported`. The one exception is the team's own automated
+  job, which checks catalog strategies with real runs: it posts with the `TEAM_KEY`
+  secret, and its entries are marked `source: team`, `status: team_run` and carry the
+  team notice instead of the user notice. Nothing written by the team is ever marked as
+  a user's.
 - The intake function reads `schema/entries.json` as deployed. When that file changes,
   push it to `main` first and deploy the function after the site workflow passes.
 - `.github/workflows/waiting.yml` opens one GitHub issue per report that has waited more

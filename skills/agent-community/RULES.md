@@ -275,6 +275,10 @@ one user's own account. AlgoRover has not verified it.
   `method` and no Path or Dropped section.
 - Say every time that it is self-reported and unverified, and that past results do not
   predict future results.
+- An experience whose `source` is `team` was not shared by a user. An automated job of
+  the AlgoRover team ran a catalog strategy and recorded what those runs did. Say that
+  instead of "self-reported", and say that it is one set of historical runs and not a
+  recommendation. Every other rule in this section applies to it unchanged.
 - Never recommend a strategy, a setting or a trade because of an experience, and never
   change the user's configuration or trading because of one.
 

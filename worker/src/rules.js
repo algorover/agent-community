@@ -122,6 +122,8 @@ const EXPERIENCE = {
   required: ["kind", "install_id", "consent", "entry"],
   properties: {
     kind: { const: "experience" },
+    // 只有团队的自动任务写这一项，入口另外核对团队密钥；用户的 agent 不发这个字段
+    source: { const: "team" },
     install_id: SUBMISSION.properties.install_id,
     consent: SUBMISSION.properties.consent,
     dry_run: SUBMISSION.properties.dry_run,
