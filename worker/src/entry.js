@@ -59,7 +59,7 @@ export function composeExperience(entry, id, day) {
 }
 
 // 团队自动任务（带团队密钥）写的策略介绍：放在经验里，标成团队运行，正文是英文三节加中文三节
-export const TEAM_SECTIONS = ["logic", "rules", "results", "logic_zh", "rules_zh", "results_zh"];
+export const TEAM_SECTIONS = ["logic_zh", "rules_zh", "results_zh", "logic", "rules", "results"];
 export function composeTeamNote(entry, id, day) {
   const meta = {
     id,

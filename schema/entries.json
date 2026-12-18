@@ -78,7 +78,7 @@
       "earlier_headings": ["Setup", "Result", "Takeaway"],
       "notice": "Shared by a user. Any result on this page is the user's own account of one run and has not been verified by AlgoRover. Past results do not predict future results. Nothing here is investment advice.",
       "team_notice": "Written by an automated job of the AlgoRover team about a strategy from the public catalog that can be deployed in AlgoRover Live. It describes the strategy and what the team's own historical backtests of its default settings did. It is not anyone's own trading and not a recommendation of the strategy or its settings. Past results do not predict future results. Nothing here is investment advice.",
-      "team_headings": ["1. Strategy Logic", "2. Settings and Rules", "3. Backtest Results", "1. 策略基础逻辑", "2. 参数规则", "3. 回测效果"],
+      "team_headings": ["1. 策略基础逻辑", "2. 参数规则", "3. 回测效果", "1. Strategy Logic", "2. Settings and Rules", "3. Backtest Results"],
       "statuses": {"user": "self_reported", "team": "team_run"},
       "frontmatter": {
         "type": "object",

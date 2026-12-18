@@ -197,7 +197,7 @@ const TEAM_NOTE = {
     results_zh: "AlgoRover 365 天：收益 -5.65%，最大回撤 9.17%，平仓 81 笔。",
   },
 };
-const TEAM_HEADINGS = ["1. Strategy Logic", "2. Settings and Rules", "3. Backtest Results", "1. 策略基础逻辑", "2. 参数规则", "3. 回测效果"];
+const TEAM_HEADINGS = ["1. 策略基础逻辑", "2. 参数规则", "3. 回测效果", "1. Strategy Logic", "2. Settings and Rules", "3. Backtest Results"];
 
 test("only a team note may name the team as its source; a user experience or a problem report may not", () => {
   assert.deepEqual(submissionProblems(TEAM_NOTE), []);
@@ -212,7 +212,7 @@ test("a team note is marked as the team's, keeps both languages and passes the b
   const { text, body } = composeTeamNote(TEAM_NOTE.entry, "hype-2h-mean-reversion-abc123", "2026-12-18");
   const { meta, sections } = parseEntry(text, TEAM_HEADINGS);
   assert.deepEqual([meta.source, meta.status, meta.title_zh], ["team", "team_run", TEAM_NOTE.entry.title_zh]);
-  assert.equal(sections[4], TEAM_NOTE.entry.rules_zh);
+  assert.deepEqual([sections[1], sections[4]], [TEAM_NOTE.entry.rules_zh, TEAM_NOTE.entry.rules]);
   assert.deepEqual(bodyProblems(body, TEAM_HEADINGS), []);
   const user = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12");
   assert.deepEqual([parseEntry(user.text, EXPERIENCE_HEADINGS).meta.source], ["user"]);

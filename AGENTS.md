@@ -82,8 +82,8 @@ Only maintainers write to this repository. Pull requests from outside are not ac
   job, which writes one strategy note a day about a catalog strategy that can be deployed
   in AlgoRover Live, from its own backtests: it posts with the `TEAM_KEY` secret, its
   entries are marked `source: team`, `status: team_run`, carry the team notice instead
-  of the user notice, have `title_zh` and use the six `team_headings` (Strategy Logic,
-  Settings and Rules, Backtest Results, then the same three in Chinese) instead of the
+  of the user notice, have `title_zh` and use the six `team_headings` (the three Chinese
+  sections first, then Strategy Logic, Settings and Rules, Backtest Results) instead of the
   experience headings. Nothing written by the team is ever marked as a user's.
 - The intake function reads `schema/entries.json` as deployed. When that file changes,
   push it to `main` first and deploy the function after the site workflow passes.
