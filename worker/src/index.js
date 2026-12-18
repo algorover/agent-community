@@ -60,7 +60,11 @@ async function submit(request, env, ctx) {
   const invalid = submissionProblems(submission);
   if (invalid.length) return reject(400, invalid);
 
-  const { entry, install_id: installId, kind = "issue", dry_run: dryRun = false } = submission;
+  const { entry, install_id: installId, kind = "issue", dry_run: dryRun = false, source = "user" } = submission;
+  // 自称团队的投稿要带团队密钥；没配密钥时一律不收，别人自己写 source 不起作用
+  if (source === "team" && !(env.TEAM_KEY && request.headers.get("X-Team-Key") === env.TEAM_KEY)) {
+    return reject(403, ["source team is accepted only from the AlgoRover team's own job"]);
+  }
   const folder = FOLDERS[kind];
   const now = new Date();
   const day = chinaDay(now);
@@ -73,7 +77,7 @@ async function submit(request, env, ctx) {
     entry: `${spec.site.base_url}${FOLDERS[other.kind]}/${other.id}.md`,
     reason: "An entry with this title is already published.",
   });
-  const { text, body } = kind === "experience" ? composeExperience(entry, id, day) : compose(entry, id, day);
+  const { text, body } = kind === "experience" ? composeExperience(entry, id, day, source) : compose(entry, id, day);
   // 用户填的每一段文字都过一遍密钥和个人信息的规则
   const texts = Object.values(entry).flat().filter((value) => typeof value === "string");
   const refused = [...secretProblems(texts), ...bodyProblems(body, spec.records[folder].headings)];
@@ -103,7 +107,7 @@ async function submit(request, env, ctx) {
   }
 
   const existing = candidates(entry, await listKind(env.DB, kind));
-  const verdict = await review(env.ANTHROPIC_API_KEY, kind, entry, existing);
+  const verdict = await review(env.ANTHROPIC_API_KEY, source === "team" ? "team" : kind, entry, existing);
   if (verdict.duplicate_of) {
     const match = existing.find((item) => item.id === verdict.duplicate_of);
     if (!match) throw new Error("review named an entry that does not exist");
@@ -132,7 +136,7 @@ async function submit(request, env, ctx) {
   await record(env.DB, kind, id, entry, submissionHash, now);
   await remember();
   // 经验已经公开，群里的短消息在回复之后发；发不出去会记进云函数日志，不影响这次投稿
-  if (kind === "experience") ctx.waitUntil(notifyPublished(env, { entry, summary: verdict.summary_zh, page: published.page }));
+  if (kind === "experience") ctx.waitUntil(notifyPublished(env, { entry, summary: verdict.summary_zh, page: published.page, source }));
   return answer(201, published);
 }
 

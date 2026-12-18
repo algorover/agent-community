@@ -112,6 +112,9 @@ def read(root, path):
         return record
     if meta["id"] != path.stem:
         problems.append(f"id must equal the file name: {path.stem}")
+    # 经验条目的状态跟着来源走：用户分享的是自述，团队自动任务做的是团队运行
+    if "statuses" in spec and meta["status"] != spec["statuses"][meta["source"]]:
+        problems.append(f"field status: must be {spec['statuses'][meta['source']]} when source is {meta['source']}")
     record["meta"], record["sections"], record["body"] = meta, dict(found), body.strip()
     return record
 
@@ -191,7 +194,7 @@ def entry_page(entry, record):
              ("Status", f"{entry['status']} ({entry['source']})"), ("Updated", entry["updated"])]
     title = record["meta"]["title"]
     body = MARKDOWN.render(record["body"])
-    kind_notice = SPEC["records"][kind].get("notice")
+    kind_notice = SPEC["records"][kind].get("team_notice" if entry["source"] == "team" else "notice")
     content = f"<h1>{html.escape(title)}</h1>\n"
     if kind_notice:
         content += f"<p><strong>{html.escape(kind_notice)}</strong></p>\n"
@@ -209,7 +212,11 @@ def llms_text(issues, experiences):
              "", "## Issues", ""]
     lines += [f"- [{entry['title']}]({entry['url']}): {', '.join(entry['error_codes']) or ', '.join(entry['keywords'])}" for entry in issues]
     lines += ["", "## Experiences", "", SPEC["records"]["experiences"]["notice"], ""]
-    lines += [f"- [{entry['title']}]({entry['url']}): {entry.get('method') or ', '.join(entry['keywords'])}" for entry in experiences]
+    listed = lambda source: [f"- [{entry['title']}]({entry['url']}): {entry.get('method') or ', '.join(entry['keywords'])}"
+                             for entry in experiences if entry["source"] == source]
+    lines += listed("user")
+    if listed("team"):
+        lines += ["", "## Team runs", "", SPEC["records"]["experiences"]["team_notice"], ""] + listed("team")
     return "\n".join(lines) + "\n"
 
 
@@ -256,7 +263,8 @@ def build(root):
     handled = [{**item, **({"page": entries[item["entry"] + ".md"]["page"]} if "entry" in item else {})} for item in closed(root, records)[0]]
     write(CLOSED, json.dumps({"notice": SPEC["closed"]["notice"], "outcomes": SPEC["closed"]["outcomes"], "closed": handled}, ensure_ascii=False, indent=2) + "\n")
     index = {"name": site["name"], "notice": site["notice"], "submit_url": site["submit_url"], "closed_url": site["base_url"] + CLOSED, "counts": counts, "actions": SPEC["actions"],
-             "entries": issues, "experiences_notice": SPEC["records"]["experiences"]["notice"], "experiences": experiences}
+             "entries": issues, "experiences_notice": SPEC["records"]["experiences"]["notice"],
+             "team_experiences_notice": SPEC["records"]["experiences"]["team_notice"], "experiences": experiences}
     write("index.json", json.dumps(index, ensure_ascii=False, indent=2) + "\n")
     write("llms.txt", llms_text(issues, experiences))
     write("index.html", home_page(issues, experiences))

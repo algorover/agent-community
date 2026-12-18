@@ -258,6 +258,27 @@ class ExperienceTest(EntryTest):
         self.assertNotIn("Fix actions", page)
         self.assertIn("## Experiences", (site / "llms.txt").read_text(encoding="utf-8"))
 
+    def test_team_run_carries_the_team_notice_and_is_listed_apart_from_user_experiences(self):
+        (self.root / "experiences").mkdir()
+        (self.root / "experiences" / "sample-experience.md").write_text(
+            EXPERIENCE.replace("source: user", "source: team").replace("status: self_reported", "status: team_run"), encoding="utf-8")
+        self.assertEqual(community.read(self.root, Path("experiences/sample-experience.md"))["problems"], [])
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        index = json.loads((site / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual((index["experiences"][0]["source"], index["experiences"][0]["status"]), ("team", "team_run"))
+        self.assertIn("automated job of the AlgoRover team", index["team_experiences_notice"])
+        page = (site / "experiences" / "sample-experience.html").read_text(encoding="utf-8")
+        self.assertIn("automated job of the AlgoRover team", page)
+        self.assertNotIn("Shared by a user", page)
+        self.assertIn("## Team runs", (site / "llms.txt").read_text(encoding="utf-8"))
+
+    def test_status_follows_source(self):
+        (self.root / "experiences").mkdir()
+        (self.root / "experiences" / "sample-experience.md").write_text(EXPERIENCE.replace("source: user", "source: team"), encoding="utf-8")
+        problems = community.read(self.root, Path("experiences/sample-experience.md"))["problems"]
+        self.assertEqual(problems, ["field status: must be team_run when source is team"])
+
     def test_experience_may_not_claim_to_be_official(self):
         (self.root / "experiences").mkdir()
         (self.root / "experiences" / "sample-experience.md").write_text(EXPERIENCE.replace("source: user", "source: official"), encoding="utf-8")

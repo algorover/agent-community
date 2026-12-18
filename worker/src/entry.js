@@ -39,8 +39,8 @@ export function compose(entry, id, day) {
   return render(meta, HEADINGS, [entry.symptom, PENDING_CAUSE, PENDING_FIX]);
 }
 
-// 用户分享的经验：永远标成用户自述，没有修复动作
-export function composeExperience(entry, id, day) {
+// 经验没有修复动作。来源是 user 时标成用户自述；是 team（带团队密钥的自动任务）时标成团队运行
+export function composeExperience(entry, id, day, source = "user") {
   const meta = {
     id,
     title: entry.title,
@@ -51,8 +51,8 @@ export function composeExperience(entry, id, day) {
     method: entry.method,
     keywords: entry.keywords,
     result_type: entry.result_type,
-    source: "user",
-    status: "self_reported",
+    source,
+    status: spec.records.experiences.statuses[source],
     updated: day,
   };
   return render(meta, spec.records.experiences.headings, [entry.setup, entry.path, entry.dropped, entry.result, entry.takeaway]);
