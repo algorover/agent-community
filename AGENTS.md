@@ -65,9 +65,7 @@ Only maintainers write to this repository. Pull requests from outside are not ac
 - User reports arrive through the intake function in `worker/`, which reviews them and
   puts the ones that pass into an internal queue. A maintainer answers a report, saves it
   under `issues/` with `status: verified`, and removes it from the queue; see
-  `worker/README.md`, section Internal queue. `MAINTAINING.md` (in Chinese) is the
-  step-by-step runbook for answering one report: when a maintainer pastes a report from
-  the team's group and asks you to handle it, read that file first and follow it. The function's body rules must stay the same as `tools/community.py`:
+  `worker/README.md`, section Internal queue. The function's body rules must stay the same as `tools/community.py`:
   add a case to `schema/vectors.json` whenever a rule changes, and run `npm test` in
   `worker/`.
 - A submission the team decides not to publish is listed in `closed.json`: its `id` and
