@@ -1,5 +1,5 @@
 import spec from "../../schema/entries.json" with { type: "json" };
-import { FOLDERS, chinaDay, compose, composeExperience, slug } from "./entry.js";
+import { FOLDERS, chinaDay, compose, composeExperience, composeTeamNote, slug } from "./entry.js";
 import { answerPending } from "./answer.js";
 import { createFile, repoToken } from "./github.js";
 import { notifyPublished, notifyTeam } from "./notify.js";
@@ -77,10 +77,13 @@ async function submit(request, env, ctx) {
     entry: `${spec.site.base_url}${FOLDERS[other.kind]}/${other.id}.md`,
     reason: "An entry with this title is already published.",
   });
-  const { text, body } = kind === "experience" ? composeExperience(entry, id, day, source) : compose(entry, id, day);
+  const team = source === "team";
+  const { text, body } = team ? composeTeamNote(entry, id, day)
+    : kind === "experience" ? composeExperience(entry, id, day) : compose(entry, id, day);
   // 用户填的每一段文字都过一遍密钥和个人信息的规则
   const texts = Object.values(entry).flat().filter((value) => typeof value === "string");
-  const refused = [...secretProblems(texts), ...bodyProblems(body, spec.records[folder].headings)];
+  const headings = team ? spec.records.experiences.team_headings : spec.records[folder].headings;
+  const refused = [...secretProblems(texts), ...bodyProblems(body, headings)];
   if (refused.length) return reject(422, refused);
 
   // 同一份稿的重发直接回上一次的结果，不计数、不审核；标题相同的另一份稿按重复处理

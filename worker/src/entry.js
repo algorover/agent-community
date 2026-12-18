@@ -39,8 +39,8 @@ export function compose(entry, id, day) {
   return render(meta, HEADINGS, [entry.symptom, PENDING_CAUSE, PENDING_FIX]);
 }
 
-// 经验没有修复动作。来源是 user 时标成用户自述；是 team（带团队密钥的自动任务）时标成团队运行
-export function composeExperience(entry, id, day, source = "user") {
+// 经验没有修复动作，标成用户自述
+export function composeExperience(entry, id, day) {
   const meta = {
     id,
     title: entry.title,
@@ -51,11 +51,31 @@ export function composeExperience(entry, id, day, source = "user") {
     method: entry.method,
     keywords: entry.keywords,
     result_type: entry.result_type,
-    source,
-    status: spec.records.experiences.statuses[source],
+    source: "user",
+    status: spec.records.experiences.statuses.user,
     updated: day,
   };
   return render(meta, spec.records.experiences.headings, [entry.setup, entry.path, entry.dropped, entry.result, entry.takeaway]);
+}
+
+// 团队自动任务（带团队密钥）写的策略介绍：放在经验里，标成团队运行，正文是英文三节加中文三节
+export const TEAM_SECTIONS = ["logic", "rules", "results", "logic_zh", "rules_zh", "results_zh"];
+export function composeTeamNote(entry, id, day) {
+  const meta = {
+    id,
+    title: entry.title,
+    title_zh: entry.title_zh,
+    product: entry.product,
+    versions: entry.versions,
+    exchanges: entry.exchanges ?? [],
+    strategy: entry.strategy,
+    keywords: entry.keywords,
+    result_type: entry.result_type,
+    source: "team",
+    status: spec.records.experiences.statuses.team,
+    updated: day,
+  };
+  return render(meta, spec.records.experiences.team_headings, TEAM_SECTIONS.map((key) => entry[key]));
 }
 
 // 读回一条由 render 写出的条目：字段，以及按小标题切开的各段正文
