@@ -29,9 +29,22 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
    report that is waiting for an official answer, and the entry is added to the registry.
    The site workflow validates it again and rebuilds the site.
 
+Experiences follow their own switch, `PUBLISH_EXPERIENCES`, with the same two values. It
+is `public` for now: an experience that passes the review is committed to
+`experiences/<id>.md` at once and the answer is `published`. The team's Lark group gets
+a short message with the review's summary, the title and the page address. Problem
+reports still go to the queue.
+
 The id is the title's slug plus the first six hex digits of the SHA-256 of the lowercased
 title, so one title is always one file. GitHub refuses to create a file that exists, which
 settles two submissions with the same title arriving together.
+
+A refused submission leaves one line in the Worker's logs, `rejected <status>: <reasons>`,
+for example `rejected 400: … #/entry: Instance does not have required property "path".`
+The line never quotes the submission: link addresses, inline code and field names the
+sender made up are left out, and a refusal by the model is logged as its categories only.
+To read them, open the Worker `agent-community-intake` in the Cloudflare dashboard,
+Observability, and search for `rejected`.
 
 ## Dry run
 
@@ -95,9 +108,7 @@ real caller. Deploy it from `forwarder/` with the login of that first account.
 ## Scheduled work
 
 - Minute 17 of every hour: reconciles the registry, then drafts answers for reports that
-  wait for one, from the public AlgoRover documentation only. See `src/answer.js`. The
-  account the function runs in has no cron slot left, so the clock is the forwarder: its
-  cron posts to `/hourly` here with `FORWARD_KEY`, and that request does the work.
+  wait for one, from the public AlgoRover documentation only. See `src/answer.js`.
 
 Each run puts its answers into one commit, so the site rebuilds once. If
 `main` moves during a run, files that someone else changed meanwhile are left out and

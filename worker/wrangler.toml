@@ -13,10 +13,9 @@ routes = [{ pattern = "community.algorover.ai", custom_domain = true }]
 [observability]
 enabled = true
 
-# 这个账号的定时任务名额（免费版 5 个）已被别的云函数用满，这里不设定时。
-# 每小时的工作由 forwarder/ 在旧账号里按点请求 /hourly 来触发
+# 每小时第 17 分钟核对登记表、起草官方解答
 [triggers]
-crons = []
+crons = ["17 * * * *"]
 
 # 限流计数和「答不了」的记录。部署前用 wrangler kv namespace create LIMITS 建好，把返回的 id 填在这里
 [[kv_namespaces]]
@@ -32,6 +31,9 @@ database_id = "1ed5ba7b-87e9-4e3b-a34b-3be034eeebd7"
 [vars]
 # queue：审核通过的投稿只进内部队列（D1 的 queue 表），团队看过再放进仓库。public：审核通过直接发布
 PUBLISH = "queue"
+# 经验分享单独一个开关。2026-12-15 起暂时是 public：机器人审核通过就直接公开，不经团队看。
+# 要恢复人工放行时改回 queue 再部署
+PUBLISH_EXPERIENCES = "public"
 GITHUB_OWNER = "algorover"
 GITHUB_REPO = "agent-community"
 # GitHub App algorover-agent-community-bot 的编号和它在 algorover 账号下的安装编号，都不是密钥

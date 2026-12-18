@@ -313,11 +313,10 @@ class RepositoryTest(unittest.TestCase):
         self.assertIn(f"- Version {current}, ", rules)
 
     def test_installed_skills_accept_the_submit_address(self):
-        # 用户装的 SKILL.md 只往写死的地址或 algorover.ai 下的地址投稿，改了地址要先过这一条
+        # 用户装的 SKILL.md 只往 algorover.ai 下的地址投稿，改了地址要先过这一条
         address = urlsplit(community.SPEC["site"]["submit_url"])
-        pinned = f"`{address.geturl()}`" in (ROOT / "skills/agent-community/SKILL.md").read_text(encoding="utf-8")
-        official = address.scheme == "https" and (address.hostname == "algorover.ai" or address.hostname.endswith(".algorover.ai"))
-        self.assertTrue(pinned or official)
+        self.assertEqual(address.scheme, "https")
+        self.assertTrue(address.hostname == "algorover.ai" or address.hostname.endswith(".algorover.ai"))
 
     def test_every_action_has_a_meaning(self):
         allowed = community.SPEC["records"]["issues"]["frontmatter"]["properties"]["actions"]["items"]["enum"]

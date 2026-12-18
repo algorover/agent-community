@@ -6,9 +6,9 @@ import { test } from "node:test";
 import { answered } from "../src/answer.js";
 import { HEADINGS, chinaDay, compose, composeExperience, parseEntry, slug } from "../src/entry.js";
 import { appJwt } from "../src/github.js";
-import { teamMessage } from "../src/notify.js";
+import { publishedMessage, teamMessage } from "../src/notify.js";
 import { candidates, reportedKeys, titleKey } from "../src/registry.js";
-import { bodyProblems, secretProblems, submissionProblems } from "../src/rules.js";
+import { bodyProblems, loggable, secretProblems, submissionProblems } from "../src/rules.js";
 
 const root = new URL("../../", import.meta.url);
 const vectors = JSON.parse(readFileSync(new URL("schema/vectors.json", root), "utf8"));
@@ -181,6 +181,30 @@ test("an unknown kind is refused", () => {
   assert.notDeepEqual(submissionProblems({ ...SAMPLE, kind: "experience" }), []);
 });
 
+test("the logged reasons name the missing field", () => {
+  const { path, ...entry } = EXPERIENCE.entry;
+  const logged = loggable(submissionProblems({ ...EXPERIENCE, entry }));
+  assert.ok(logged.includes('#/entry: Instance does not have required property "path".'));
+});
+
+test("the logged reasons carry no text from the submission", () => {
+  const body = wrap("`private words here` and https://private.example and javascript:private\n\n[a](http://x.private)");
+  const reasons = [
+    ...bodyProblems(body, HEADINGS),
+    ...submissionProblems({ ...SAMPLE, 'private: "field': 1 }),
+    ...submissionProblems({ ...SAMPLE, entry: { ...SAMPLE.entry, "private\nfield": 1 } }),
+    ...submissionProblems({ ...SAMPLE, entry: { ...SAMPLE.entry, os: ["private"] } }),
+    ...submissionProblems({ ...SAMPLE, entry: { ...SAMPLE.entry, error_codes: ["private words"] } }),
+    ...submissionProblems({ ...SAMPLE, kind: "private" }),
+    ...secretProblems(["private@example.com"]),
+  ];
+  assert.match(reasons.join("\n"), /private/);
+  const logged = loggable(reasons);
+  assert.doesNotMatch(logged.join("\n"), /private/);
+  assert.ok(logged.includes("link not allowed"));
+  assert.ok(logged.includes("#/entry: a field outside the schema"));
+});
+
 test("a composed experience matches the fixture that the Python check validates", () => {
   const { text, body } = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12");
   assert.deepEqual(bodyProblems(body, EXPERIENCE_HEADINGS), []);
@@ -239,6 +263,14 @@ test("the team message carries the summary, the entry and the steps for the main
   const shared = teamMessage({ kind: "experience", id: "grid-notes-abc123", path: "experiences/grid-notes-abc123.md", text: "x\n", entry: { title: "Grid notes", product: ["live"], versions: "Live 0.1.1", result_type: "backtest" }, summary: "跑了一次网格回测。", waiting: 1 });
   assert.ok(shared.includes("结果类型：backtest") && shared.includes("不改写") && !shared.includes("Cause"));
   assert.ok(shared.includes(`closed.json 里加一项 {"id": "grid-notes-abc123", "outcome": "..."}`));
+});
+
+test("the message for a published experience is short and links the page", () => {
+  const message = publishedMessage({ entry: { title: "Grid notes" }, summary: "跑了一次网格回测。", page: "https://algorover.github.io/agent-community/experiences/grid-notes-abc123.html" });
+  for (const part of ["有用户分享了一条经验，已公开", "跑了一次网格回测。", "标题：Grid notes", "experiences/grid-notes-abc123.html"]) {
+    assert.ok(message.includes(part), part);
+  }
+  assert.ok(!message.includes("<entry>") && message.split("\n").length <= 6);
 });
 
 test("dates use China time", () => {
