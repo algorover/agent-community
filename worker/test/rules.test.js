@@ -175,6 +175,18 @@ test("an experience cannot carry issue fields or choose its status", () => {
   }
 });
 
+test("an experience may name the team as its source and nothing else; a problem report may not", () => {
+  assert.deepEqual(submissionProblems({ ...EXPERIENCE, source: "team" }), []);
+  assert.notDeepEqual(submissionProblems({ ...EXPERIENCE, source: "official" }), []);
+  assert.notDeepEqual(submissionProblems({ ...SAMPLE, source: "team" }), []);
+});
+
+test("a team run is marked as the team's and never as a user's account", () => {
+  const { text } = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12", "team");
+  const { meta } = parseEntry(text, EXPERIENCE_HEADINGS);
+  assert.deepEqual([meta.source, meta.status], ["team", "team_run"]);
+});
+
 test("an unknown kind is refused", () => {
   assert.deepEqual(submissionProblems({ ...SAMPLE, kind: "strategy" }), ["kind must be issue or experience"]);
   assert.deepEqual(submissionProblems({ ...SAMPLE, kind: "issue" }), []);
