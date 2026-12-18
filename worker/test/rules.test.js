@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { answered } from "../src/answer.js";
-import { HEADINGS, chinaDay, compose, composeExperience, parseEntry, slug } from "../src/entry.js";
+import { HEADINGS, chinaDay, compose, composeExperience, composeTeamNote, parseEntry, slug } from "../src/entry.js";
 import { appJwt } from "../src/github.js";
 import { publishedMessage, teamMessage } from "../src/notify.js";
 import { candidates, reportedKeys, titleKey } from "../src/registry.js";
@@ -175,16 +175,47 @@ test("an experience cannot carry issue fields or choose its status", () => {
   }
 });
 
-test("an experience may name the team as its source and nothing else; a problem report may not", () => {
-  assert.deepEqual(submissionProblems({ ...EXPERIENCE, source: "team" }), []);
-  assert.notDeepEqual(submissionProblems({ ...EXPERIENCE, source: "official" }), []);
+const TEAM_NOTE = {
+  kind: "experience",
+  source: "team",
+  install_id: "gtm-1234abcd",
+  consent: { agreed: true },
+  entry: {
+    title: "HYPE 2h Mean Reversion | Sample Flip v1.1.7",
+    title_zh: "HYPE 2 小时均值回归 | Sample Flip v1.1.7",
+    product: ["live"],
+    versions: "strategy 1.1.7, backtest engine 1.231.34",
+    exchanges: ["binance", "okx"],
+    strategy: "Sample Flip",
+    keywords: ["mean reversion", "HYPE"],
+    result_type: "backtest",
+    logic: "The strategy buys oversold dips in HYPE on 2-hour bars and sells overbought rallies.",
+    rules: "- **Exchanges**: Binance and OKX in AlgoRover Live.\n- **Leverage**: 1x.",
+    results: "AlgoRover, 365 days: return -5.65%, maximum drawdown 9.17%, 81 closed trades.",
+    logic_zh: "策略在 HYPE 的 2 小时线上低位买入、高位卖出，赌价格回到均值。",
+    rules_zh: "- **交易所**：AlgoRover Live 上的 Binance 和 OKX。\n- **杠杆**：1 倍。",
+    results_zh: "AlgoRover 365 天：收益 -5.65%，最大回撤 9.17%，平仓 81 笔。",
+  },
+};
+const TEAM_HEADINGS = ["1. Strategy Logic", "2. Settings and Rules", "3. Backtest Results", "1. 策略基础逻辑", "2. 参数规则", "3. 回测效果"];
+
+test("only a team note may name the team as its source; a user experience or a problem report may not", () => {
+  assert.deepEqual(submissionProblems(TEAM_NOTE), []);
+  assert.notDeepEqual(submissionProblems({ ...EXPERIENCE, source: "team" }), []);
+  assert.notDeepEqual(submissionProblems({ ...TEAM_NOTE, source: "official" }), []);
   assert.notDeepEqual(submissionProblems({ ...SAMPLE, source: "team" }), []);
+  const { source, ...unsigned } = TEAM_NOTE;
+  assert.notDeepEqual(submissionProblems(unsigned), []);
 });
 
-test("a team run is marked as the team's and never as a user's account", () => {
-  const { text } = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12", "team");
-  const { meta } = parseEntry(text, EXPERIENCE_HEADINGS);
-  assert.deepEqual([meta.source, meta.status], ["team", "team_run"]);
+test("a team note is marked as the team's, keeps both languages and passes the body rules", () => {
+  const { text, body } = composeTeamNote(TEAM_NOTE.entry, "hype-2h-mean-reversion-abc123", "2026-12-18");
+  const { meta, sections } = parseEntry(text, TEAM_HEADINGS);
+  assert.deepEqual([meta.source, meta.status, meta.title_zh], ["team", "team_run", TEAM_NOTE.entry.title_zh]);
+  assert.equal(sections[4], TEAM_NOTE.entry.rules_zh);
+  assert.deepEqual(bodyProblems(body, TEAM_HEADINGS), []);
+  const user = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12");
+  assert.deepEqual([parseEntry(user.text, EXPERIENCE_HEADINGS).meta.source], ["user"]);
 });
 
 test("an unknown kind is refused", () => {

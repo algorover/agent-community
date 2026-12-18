@@ -143,8 +143,11 @@ and the commit to GitHub run only against the real services after deployment.
    `ANTHROPIC_API_KEY` and `GITHUB_APP_PRIVATE_KEY` (the PKCS#8 file's content).
    `TEAM_KEY` is optional: a long random string shared only with the team's own posting
    job. A submission with `"source": "team"` is accepted only when it carries that string
-   in the `X-Team-Key` header, and is then published as `source: team`,
-   `status: team_run`. Without the secret, every such submission is refused.
+   in the `X-Team-Key` header. It is a strategy note, not an experience: its entry holds
+   `title_zh` and `logic`, `rules`, `results` with their `_zh` copies instead of the
+   experience sections, is reviewed with its own instructions, and is published as
+   `source: team`, `status: team_run`. Without the secret, every such submission is
+   refused.
 6. `npx wrangler deploy`. Put the Worker's address followed by `/submit` into
    `submit_url` in `schema/entries.json` and push; reporting is open once the site rebuilds.
 7. Delete the private key files from the computer.
