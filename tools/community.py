@@ -101,9 +101,11 @@ def read(root, path):
         problems.append(f"field {'.'.join(str(p) for p in error.path) or '(whole block)'}: {error.message}")
     tokens = MARKDOWN.parse(body)
     found = sections(body, tokens)
-    # 经验条目在加入 Path 和 Dropped 之前发布的那几条只有三节，照旧有效
-    if [title for title, _ in found] not in (spec["headings"], spec.get("earlier_headings")):
-        problems.append(f"second-level headings must be exactly, in order: {', '.join(spec['headings'])}")
+    # 团队写的策略介绍用自己的中英三节；用户的经验在加入 Path 和 Dropped 之前发布的那几条只有三节，照旧有效
+    team = isinstance(meta, dict) and meta.get("source") == "team" and "team_headings" in spec
+    allowed = [spec["team_headings"]] if team else [spec["headings"], spec.get("earlier_headings")]
+    if [title for title, _ in found] not in allowed:
+        problems.append(f"second-level headings must be exactly, in order: {', '.join(allowed[0])}")
     if any(token.type == "heading_open" and token.tag != "h2" for token in tokens):
         problems.append("only second-level headings are allowed")
     problems += [f"section {title} is empty" for title, content in found if not content]
@@ -166,7 +168,7 @@ def plain(text):
 def index_entry(record):
     base, meta = SPEC["site"]["base_url"], record["meta"]
     stem = record["path"][:-len(".md")]
-    summary = plain(record["sections"][SPEC["records"][record["path"].split("/")[0]]["headings"][0]])
+    summary = plain(next(iter(record["sections"].values())))
     return {**meta, "summary": summary[:SUMMARY_LENGTH], "url": f"{base}{stem}.md", "page": f"{base}{stem}.html"}
 
 
@@ -187,7 +189,7 @@ def page(title, description, address, content):
 
 def entry_page(entry, record):
     kind = record["path"].split("/")[0]
-    facts =[("Product", ", ".join(entry["product"])), ("Versions", entry["versions"]), ("Fixed in", entry.get("fixed_in", "")),
+    facts =[("中文标题", entry.get("title_zh", "")), ("Product", ", ".join(entry["product"])), ("Versions", entry["versions"]), ("Fixed in", entry.get("fixed_in", "")),
              ("Operating system", ", ".join(entry.get("os", []))), ("AI client", ", ".join(entry.get("clients", []))),
              ("Exchange", ", ".join(entry.get("exchanges", []))), ("Strategy", entry.get("strategy", "")), ("Method", entry.get("method", "")),
              ("Result type", entry.get("result_type", "")), ("Error codes", ", ".join(entry.get("error_codes", []))),
@@ -216,7 +218,7 @@ def llms_text(issues, experiences):
                              for entry in experiences if entry["source"] == source]
     lines += listed("user")
     if listed("team"):
-        lines += ["", "## Team runs", "", SPEC["records"]["experiences"]["team_notice"], ""] + listed("team")
+        lines += ["", "## Team strategy notes", "", SPEC["records"]["experiences"]["team_notice"], ""] + listed("team")
     return "\n".join(lines) + "\n"
 
 

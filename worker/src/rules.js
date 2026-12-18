@@ -122,8 +122,6 @@ const EXPERIENCE = {
   required: ["kind", "install_id", "consent", "entry"],
   properties: {
     kind: { const: "experience" },
-    // 只有团队的自动任务写这一项，入口另外核对团队密钥；用户的 agent 不发这个字段
-    source: { const: "team" },
     install_id: SUBMISSION.properties.install_id,
     consent: SUBMISSION.properties.consent,
     dry_run: SUBMISSION.properties.dry_run,
@@ -149,21 +147,55 @@ const EXPERIENCE = {
     },
   },
 };
+// 团队自动任务的策略介绍：带 source team，入口另外核对团队密钥。中英各三节：策略基础逻辑、参数规则、回测效果
+const note = (max) => ({ type: "string", minLength: 20, maxLength: max });
+const TEAM_NOTE = {
+  ...EXPERIENCE,
+  required: ["kind", "source", "install_id", "consent", "entry"],
+  properties: {
+    ...EXPERIENCE.properties,
+    source: { const: "team" },
+    entry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "title_zh", "product", "versions", "strategy", "keywords", "result_type",
+        "logic", "rules", "results", "logic_zh", "rules_zh", "results_zh"],
+      properties: {
+        title: shared.title,
+        title_zh: shared.title_zh,
+        product: shared.product,
+        versions: shared.versions,
+        exchanges: shared.exchanges,
+        strategy: shared.strategy,
+        keywords: { ...shared.keywords, maxItems: 10 },
+        result_type: shared.result_type,
+        logic: note(2000),
+        rules: note(3000),
+        results: note(2000),
+        logic_zh: note(2000),
+        rules_zh: note(3000),
+        results_zh: note(2000),
+      },
+    },
+  },
+};
 const validators = {
   issue: new Validator({ ...SUBMISSION, properties: { ...SUBMISSION.properties, kind: { const: "issue" } } }, "2020-12"),
   experience: new Validator(EXPERIENCE, "2020-12"),
+  team: new Validator(TEAM_NOTE, "2020-12"),
 };
 
-// 没写 kind 的投稿按问题上报处理
+// 没写 kind 的投稿按问题上报处理；带 source team 的经验按团队策略介绍校验
 export function submissionProblems(submission) {
   const kind = submission?.kind ?? "issue";
-  if (!Object.hasOwn(validators, kind)) return ["kind must be issue or experience"];
-  const result = validators[kind].validate(submission);
+  if (!Object.hasOwn(validators, kind) || kind === "team") return ["kind must be issue or experience"];
+  const team = kind === "experience" && Object.hasOwn(submission, "source");
+  const result = validators[team ? "team" : kind].validate(submission);
   if (result.valid) return [];
   const problems = result.errors.map((error) => `${error.instanceLocation}: ${error.error}`);
   // 按旧规则写的经验稿没有过程这几项，校验器的原话看不出该补什么，前面加一句说明
   const entry = submission?.entry;
-  const lacksProcess = kind === "experience" && entry && typeof entry === "object" && EXPERIENCE_PROCESS.some((field) => !Object.hasOwn(entry, field));
+  const lacksProcess = kind === "experience" && !team && entry && typeof entry === "object" && EXPERIENCE_PROCESS.some((field) => !Object.hasOwn(entry, field));
   return lacksProcess ? [PROCESS_HINT, ...problems] : problems;
 }
 
