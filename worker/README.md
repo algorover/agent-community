@@ -101,7 +101,7 @@ review instructions, and is committed to `experiences/<id>.md` as self-reported.
 `POST /checkin` takes `{"install_id", "source"}`, plus `kol` when `source` is `kol`, and
 nothing else. `install_id` may be left out: the Worker then makes a random one and returns
 it in the answer, which the agent keeps in its state file. Ids that agents made up
-themselves turned out alike in tests, and two installs with the same id count as one. Skill version 5 sends it once per install, after telling the user, to count
+themselves turned out alike in tests, and two installs with the same id count as one. Skill version 5 sends it once per install, telling the user in the same reply, to count
 installs by where people heard of AlgoRover. `source` is a code from `checkin.sources` in
 `schema/entries.json`, which the site publishes as `sources` in `index.json`; a code not
 in that list is stored as `other`, so the list can change without a new skill version.

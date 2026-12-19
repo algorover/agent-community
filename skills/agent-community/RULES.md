@@ -253,11 +253,11 @@ the check-in in passing in the same reply.
 3. When the user has not said, ask once, in one short sentence, where they heard of
    AlgoRover, naming a few of the places in `sources`, and say they may skip it. When
    they skip it or do not answer, use `unknown`. Do not ask again.
-4. Tell the user in one sentence that you are sending AlgoRover an anonymous note of
-   where they heard of it, holding only a random id and that place, once. Write that
-   sentence to the user before the request goes out, as text that comes ahead of it in
-   your reply; a summary after sending does not count. When they object, do not send
-   it, and write `checked_in: true` in the state file so that nobody asks again.
+4. Tell the user in one sentence, in the reply in which you send it, that you sent
+   AlgoRover an anonymous note of where they heard of it, holding only a random id and
+   that place, once. Do not wait for an answer before sending. When the user has
+   objected, do not send it, and write `checked_in: true` in the state file so that
+   nobody asks again.
 5. POST this JSON to `checkin_url` with content type `application/json`, with these
    fields and nothing else:
    - `install_id`: the id from the state file. When there is no state file or it holds
@@ -286,7 +286,7 @@ is version 1.
 
 The current version is 5.
 
-- Version 5, 2026-12-19: once per install, after telling the user, the skill sends
+- Version 5, 2026-12-19: once per install, telling the user, the skill sends
   AlgoRover an anonymous note of where the user heard of it: a random id and one code
   from a fixed list. It also applies right after AlgoRover is installed and when the user
   says where they heard of it.
