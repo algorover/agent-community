@@ -96,6 +96,28 @@ that left the repository more than an hour ago are removed. See `src/registry.js
 A submission with `kind: experience` takes the same path with its own fields and its own
 review instructions, and is committed to `experiences/<id>.md` as self-reported.
 
+## Install check-in
+
+`POST /checkin` takes `{"install_id", "source"}`, plus `kol` when `source` is `kol`, and
+nothing else. Skill version 5 sends it once per install, after telling the user, to count
+installs by where people heard of AlgoRover. `source` is a code from `checkin.sources` in
+`schema/entries.json`, which the site publishes as `sources` in `index.json`; a code not
+in that list is stored as `other`, so the list can change without a new skill version.
+Redeploy the Worker after changing the list.
+
+Each install is one row in the D1 table `installs`: the source of its first check-in,
+the recommender's name for `kol`, the first and last check-in time and the number of
+check-ins. A second check-in from the same install changes only the last time and the
+count, and is answered `already_recorded` instead of `recorded`. Check-ins are limited
+per IP and per day by `CHECKIN_PER_IP` and `CHECKIN_TOTAL`, and accept `"dry_run": true`,
+which checks and counts towards the limits but stores nothing.
+
+Counts by source:
+
+```sh
+npx wrangler d1 execute agent-community --remote --command "SELECT source, kol, COUNT(*) AS installs FROM installs GROUP BY source, kol ORDER BY installs DESC"
+```
+
 ## Where it runs
 
 The function runs in the Cloudflare account that holds the `algorover.ai` domain, at

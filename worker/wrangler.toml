@@ -43,6 +43,9 @@ GITHUB_APP_INSTALLATION_ID = "191929347"
 LIMIT_PER_INSTALL = "3"
 LIMIT_PER_IP = "5"
 LIMIT_TOTAL = "50"
+# 安装报到每个 IP、全库每天最多收多少次。一个办公室或一个网吧可能多人共用一个 IP，按人数留余量
+CHECKIN_PER_IP = "30"
+CHECKIN_TOTAL = "5000"
 
 # 下面两项是密钥，用 wrangler secret put 录入，不写在文件里：
 # ANTHROPIC_API_KEY、GITHUB_APP_PRIVATE_KEY（PKCS#8 格式）

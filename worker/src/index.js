@@ -5,9 +5,10 @@ import { createFile, repoToken } from "./github.js";
 import { notifyPublished, notifyTeam } from "./notify.js";
 import { candidates, enqueue, findByTitle, findQueued, listKind, reconcile, record, reportedKeys, titleKey } from "./registry.js";
 import { review } from "./review.js";
-import { bodyProblems, loggable, secretProblems, submissionProblems } from "./rules.js";
+import { bodyProblems, checkinProblems, checkinRecord, loggable, secretProblems, submissionProblems } from "./rules.js";
 
 const MAX_BYTES = 16000;
+const MAX_CHECKIN_BYTES = 1000;
 const DAY_SECONDS = 2 * 24 * 3600;
 const WEEK_SECONDS = 7 * 24 * 3600;
 
@@ -26,13 +27,11 @@ async function sha256(text) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-// 限流：每个安装编号、每个 IP、全库各有每日上限。进模型审核之前就计数，刷稿也花不了多少审核费用
-async function overLimit(env, day, installId, ip) {
-  const counters = [
-    [`${day}:install:${installId}`, Number(env.LIMIT_PER_INSTALL)],
-    [`${day}:ip:${(await sha256(ip)).slice(0, 32)}`, Number(env.LIMIT_PER_IP)],
-    [`${day}:total`, Number(env.LIMIT_TOTAL)],
-  ];
+const ipKey = async (ip) => (await sha256(ip)).slice(0, 32);
+
+// 限流：counters 是若干 [计数键, 每日上限]，任何一个到了上限就不收，没到就各加一。
+// 投稿在进模型审核之前就计数，刷稿也花不了多少审核费用
+async function overLimit(env, counters) {
   const counts = await Promise.all(counters.map(([key]) => env.LIMITS.get(key)));
   if (counters.some(([, limit], i) => Number(counts[i] ?? 0) >= limit)) return true;
   await Promise.all(counters.map(([key], i) => env.LIMITS.put(key, String(Number(counts[i] ?? 0) + 1), { expirationTtl: DAY_SECONDS })));
@@ -106,7 +105,11 @@ async function submit(request, env, ctx) {
   const remember = () => Promise.all(reported.map((key) => env.LIMITS.put(key, id, { expirationTtl: WEEK_SECONDS })));
 
   // 团队投稿已经核对过团队密钥，只有团队自己的定时任务发得出，不占用户的每日上限
-  if (!team && await overLimit(env, day, installId, clientIp(request, env))) {
+  if (!team && await overLimit(env, [
+    [`${day}:install:${installId}`, Number(env.LIMIT_PER_INSTALL)],
+    [`${day}:ip:${await ipKey(clientIp(request, env))}`, Number(env.LIMIT_PER_IP)],
+    [`${day}:total`, Number(env.LIMIT_TOTAL)],
+  ])) {
     return reject(429, ["daily submission limit reached; try again tomorrow"]);
   }
 
@@ -144,13 +147,46 @@ async function submit(request, env, ctx) {
   return answer(201, published);
 }
 
+// 安装报到：每个安装编号一行，来源只记第一次，之后再报只更新最后报到时间和次数
+async function checkin(request, env) {
+  const raw = await request.text();
+  if (raw.length > MAX_CHECKIN_BYTES) return reject(413, ["check-in is too large"]);
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return reject(400, ["body must be JSON"]);
+  }
+  const invalid = checkinProblems(body);
+  if (invalid.length) return reject(400, invalid);
+  const day = chinaDay(new Date());
+  if (await overLimit(env, [
+    [`${day}:checkin-ip:${await ipKey(clientIp(request, env))}`, Number(env.CHECKIN_PER_IP)],
+    [`${day}:checkin-total`, Number(env.CHECKIN_TOTAL)],
+  ])) {
+    return reject(429, ["daily check-in limit reached; try again in a later conversation"]);
+  }
+  const { installId, source, kol } = checkinRecord(body);
+  if (body.dry_run) return answer(200, { status: "dry_run", source });
+  const now = Math.floor(Date.now() / 1000);
+  const { checkins } = await env.DB.prepare(
+    `INSERT INTO installs (install_id, source, kol, first_seen, last_seen, checkins) VALUES (?1, ?2, ?3, ?4, ?4, 1)
+     ON CONFLICT(install_id) DO UPDATE SET last_seen = excluded.last_seen, checkins = installs.checkins + 1
+     RETURNING checkins`,
+  ).bind(installId, source, kol, now).first();
+  return answer(200, { status: checkins === 1 ? "recorded" : "already_recorded" });
+}
+
+const ROUTES = { "/submit": submit, "/checkin": checkin };
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
-    if (request.method !== "POST" || pathname !== "/submit") return answer(404, { status: "not_found" });
+    const route = ROUTES[pathname];
+    if (request.method !== "POST" || !route) return answer(404, { status: "not_found" });
     // 审核或发布中途出错时不发布任何内容，对外只说暂时不可用；原因记在云函数自己的日志里，不含投稿原文
     try {
-      return await submit(request, env, ctx);
+      return await route(request, env, ctx);
     } catch (error) {
       console.error(`intake failed: ${error.message}`);
       return answer(503, { status: "unavailable", reasons: ["review is unavailable right now; nothing was published"] });
