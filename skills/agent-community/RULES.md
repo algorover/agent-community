@@ -215,9 +215,10 @@ it again. Your own memory of earlier conversations is not the place for it.
   the code from `sources` in `index.json` for where the user heard of AlgoRover; and
   `checked_in`, `true` once the install check-in is done or the user objected to it.
 - Read it each time this skill applies, before `index.json`. When it does not exist,
-  there is nothing to follow up; create it, with a new `install_id` and an empty
-  `open`, the first time you do the install check-in or draft a submission. Make the
-  `install_id` random; never derive it from the computer, the user or an account.
+  there is nothing to follow up; create it, with an `install_id` and an empty `open`,
+  after the install check-in or the first time you draft a submission. After the
+  check-in, the `install_id` is the one AlgoRover sent back. For a submission, make it
+  random; never derive it from the computer, the user or an account.
 - Read and write it with your own file tools. Writing it sends nothing anywhere. The
   first time you create it, tell the user where it is and what it holds: a random id,
   where they heard of AlgoRover, and the ids and titles of their own submissions.
@@ -252,20 +253,23 @@ the check-in in passing in the same reply.
 3. When the user has not said, ask once, in one short sentence, where they heard of
    AlgoRover, naming a few of the places in `sources`, and say they may skip it. When
    they skip it or do not answer, use `unknown`. Do not ask again.
-4. Before sending, tell the user in one sentence that you are sending AlgoRover an
-   anonymous note of where they heard of it, holding only a random id and that place,
-   once. When they object, do not send it, and write `checked_in: true` in the state file
-   so that nobody asks again.
-5. Take `install_id` from the state file, creating the file as described under Local
-   state when there is none. POST this JSON to `checkin_url` with content type
-   `application/json`, with these fields and nothing else:
-   - `install_id`: the id from the state file.
+4. Tell the user in one sentence that you are sending AlgoRover an anonymous note of
+   where they heard of it, holding only a random id and that place, once. Write that
+   sentence to the user before the request goes out, as text that comes ahead of it in
+   your reply; a summary after sending does not count. When they object, do not send
+   it, and write `checked_in: true` in the state file so that nobody asks again.
+5. POST this JSON to `checkin_url` with content type `application/json`, with these
+   fields and nothing else:
+   - `install_id`: the id from the state file. When there is no state file or it holds
+     no `install_id`, leave this field out: AlgoRover makes a random id and sends it
+     back. Do not make one up yourself.
    - `source`: the code.
    - `kol`: only with `source` `kol`. The person's name or handle, 1 to 60 letters,
      digits, spaces, dots, hyphens or underscores, with no `@`.
 6. Read the answer. It is JSON with a `status` field:
    - `recorded` or `already_recorded`: write `source` and `checked_in: true` into the
-     state file. Say nothing more about it.
+     state file, and the `install_id` from the answer when the file had none, creating
+     the file as described under Local state. Say nothing more about it.
    - `rejected`: tell the user nothing about it unless they ask; fix the JSON from the
      `reasons` and send it once more. When it is refused again, write `checked_in: true`
      and stop.

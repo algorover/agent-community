@@ -334,6 +334,7 @@ test("the GitHub App token is signed with the app's key", async () => {
 test("a check-in holds only the install id, the source and a recommender's name", () => {
   assert.deepEqual(checkinProblems({ install_id: "install-1234abcd", source: "social-en" }), []);
   assert.deepEqual(checkinProblems({ install_id: "install-1234abcd", source: "kol", kol: "陈老师 Trader_01" }), []);
+  assert.deepEqual(checkinProblems({ source: "site" }), []);
   for (const bad of [
     { install_id: "install-1234abcd" },
     { install_id: "short", source: "site" },
@@ -351,4 +352,8 @@ test("a check-in source outside the list is recorded as other", () => {
   assert.deepEqual(checkinRecord({ install_id: "install-1234abcd", source: "kol", kol: "Someone" }), { installId: "install-1234abcd", source: "kol", kol: "Someone" });
   assert.deepEqual(checkinRecord({ install_id: "install-1234abcd", source: "tiktok" }), { installId: "install-1234abcd", source: "other", kol: null });
   assert.equal(checkinRecord({ install_id: "install-1234abcd", source: "unknown" }).source, "unknown");
+  // 没带安装编号时由服务端生成，两次不会相同
+  const [first, second] = [checkinRecord({ source: "site" }).installId, checkinRecord({ source: "site" }).installId];
+  assert.match(first, /^ar-[0-9a-f-]{36}$/);
+  assert.notEqual(first, second);
 });

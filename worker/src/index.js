@@ -167,14 +167,14 @@ async function checkin(request, env) {
     return reject(429, ["daily check-in limit reached; try again in a later conversation"]);
   }
   const { installId, source, kol } = checkinRecord(body);
-  if (body.dry_run) return answer(200, { status: "dry_run", source });
+  if (body.dry_run) return answer(200, { status: "dry_run", install_id: installId, source });
   const now = Math.floor(Date.now() / 1000);
   const { checkins } = await env.DB.prepare(
     `INSERT INTO installs (install_id, source, kol, first_seen, last_seen, checkins) VALUES (?1, ?2, ?3, ?4, ?4, 1)
      ON CONFLICT(install_id) DO UPDATE SET last_seen = excluded.last_seen, checkins = installs.checkins + 1
      RETURNING checkins`,
   ).bind(installId, source, kol, now).first();
-  return answer(200, { status: checkins === 1 ? "recorded" : "already_recorded" });
+  return answer(200, { status: checkins === 1 ? "recorded" : "already_recorded", install_id: installId });
 }
 
 const ROUTES = { "/submit": submit, "/checkin": checkin };

@@ -200,11 +200,12 @@ export function submissionProblems(submission) {
 }
 
 // 安装报到：只有安装编号、来源代号，来源是 kol 时另带推荐人的名字。代号不在清单里的记成 other，
-// 清单改了不用等用户的技能更新
+// 清单改了不用等用户的技能更新。本机还没有安装编号时不带，由服务端生成：AI 自己编的编号不够随机，
+// 2026-12-19 实测 7 次里有几次开头相同，不同用户撞号就会少算
 const CHECKIN = {
   type: "object",
   additionalProperties: false,
-  required: ["install_id", "source"],
+  required: ["source"],
   properties: {
     install_id: SUBMISSION.properties.install_id,
     source: { type: "string", pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", maxLength: 40 },
@@ -224,7 +225,7 @@ export function checkinProblems(checkin) {
 // 来源代号归到清单里；清单外的一律记 other，kol 名字只在来源是 kol 时留下
 export function checkinRecord(checkin) {
   const source = Object.hasOwn(spec.checkin.sources, checkin.source) ? checkin.source : "other";
-  return { installId: checkin.install_id, source, kol: source === "kol" ? (checkin.kol ?? null) : null };
+  return { installId: checkin.install_id ?? `ar-${crypto.randomUUID()}`, source, kol: source === "kol" ? (checkin.kol ?? null) : null };
 }
 
 // 拒收原因写进日志前，去掉里面引用的投稿原文：行内代码、链接地址、对方自己起的字段名
