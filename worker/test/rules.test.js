@@ -8,7 +8,7 @@ import { HEADINGS, chinaDay, compose, composeExperience, composeTeamNote, parseE
 import { appJwt } from "../src/github.js";
 import { publishedMessage, teamMessage } from "../src/notify.js";
 import { candidates, reportedKeys, titleKey } from "../src/registry.js";
-import { bodyProblems, checkinProblems, checkinRecord, loggable, secretProblems, submissionProblems } from "../src/rules.js";
+import { bodyProblems, loggable, secretProblems, submissionProblems } from "../src/rules.js";
 
 const root = new URL("../../", import.meta.url);
 const vectors = JSON.parse(readFileSync(new URL("schema/vectors.json", root), "utf8"));
@@ -329,31 +329,4 @@ test("the GitHub App token is signed with the app's key", async () => {
   const claims = JSON.parse(Buffer.from(payload, "base64url").toString());
   assert.equal(claims.iss, "12345");
   assert.equal(claims.exp - claims.iat, 600);
-});
-
-test("a check-in holds only the install id, the source and a recommender's name", () => {
-  assert.deepEqual(checkinProblems({ install_id: "install-1234abcd", source: "social-en" }), []);
-  assert.deepEqual(checkinProblems({ install_id: "install-1234abcd", source: "kol", kol: "陈老师 Trader_01" }), []);
-  assert.deepEqual(checkinProblems({ source: "site" }), []);
-  for (const bad of [
-    { install_id: "install-1234abcd" },
-    { install_id: "short", source: "site" },
-    { install_id: "install-1234abcd", source: "site", email: "someone" },
-    { install_id: "install-1234abcd", source: "Site X" },
-    { install_id: "install-1234abcd", source: "kol", kol: "@someone" },
-    { install_id: "install-1234abcd", source: "kol", kol: "x".repeat(61) },
-  ]) {
-    assert.ok(checkinProblems(bad).length, JSON.stringify(bad));
-  }
-  assert.deepEqual(checkinProblems({ install_id: "install-1234abcd", source: "site", kol: "Someone" }), ["kol is sent only with source kol"]);
-});
-
-test("a check-in source outside the list is recorded as other", () => {
-  assert.deepEqual(checkinRecord({ install_id: "install-1234abcd", source: "kol", kol: "Someone" }), { installId: "install-1234abcd", source: "kol", kol: "Someone" });
-  assert.deepEqual(checkinRecord({ install_id: "install-1234abcd", source: "tiktok" }), { installId: "install-1234abcd", source: "other", kol: null });
-  assert.equal(checkinRecord({ install_id: "install-1234abcd", source: "unknown" }).source, "unknown");
-  // 没带安装编号时由服务端生成，两次不会相同
-  const [first, second] = [checkinRecord({ source: "site" }).installId, checkinRecord({ source: "site" }).installId];
-  assert.match(first, /^ar-[0-9a-f-]{36}$/);
-  assert.notEqual(first, second);
 });

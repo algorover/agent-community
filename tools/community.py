@@ -264,9 +264,7 @@ def build(root):
     # submit_url 为空表示还没开放投稿；云函数部署后把地址填进 schema/entries.json
     handled = [{**item, **({"page": entries[item["entry"] + ".md"]["page"]} if "entry" in item else {})} for item in closed(root, records)[0]]
     write(CLOSED, json.dumps({"notice": SPEC["closed"]["notice"], "outcomes": SPEC["closed"]["outcomes"], "closed": handled}, ensure_ascii=False, indent=2) + "\n")
-    checkin = SPEC["checkin"]
-    index = {"name": site["name"], "notice": site["notice"], "submit_url": site["submit_url"], "closed_url": site["base_url"] + CLOSED,
-             "checkin_url": checkin["url"], "sources_notice": checkin["notice"], "sources": checkin["sources"], "counts": counts, "actions": SPEC["actions"],
+    index = {"name": site["name"], "notice": site["notice"], "submit_url": site["submit_url"], "closed_url": site["base_url"] + CLOSED, "counts": counts, "actions": SPEC["actions"],
              "entries": issues, "experiences_notice": SPEC["records"]["experiences"]["notice"],
              "team_experiences_notice": SPEC["records"]["experiences"]["team_notice"], "experiences": experiences}
     write("index.json", json.dumps(index, ensure_ascii=False, indent=2) + "\n")

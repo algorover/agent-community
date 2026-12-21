@@ -139,16 +139,6 @@ class EntryTest(unittest.TestCase):
         self.assertIn("issues/sample-entry.md", (site / "llms.txt").read_text(encoding="utf-8"))
         self.assertIn("issues/sample-entry.html", (site / "sitemap.xml").read_text(encoding="utf-8"))
 
-    def test_index_carries_the_checkin_address_and_the_sources(self):
-        self.problems(FIELDS + BODY)
-        self.assertEqual(community.build(self.root), 0)
-        index = json.loads((self.root / "_site" / "index.json").read_text(encoding="utf-8"))
-        self.assertEqual(index["checkin_url"], "https://community.algorover.ai/checkin")
-        # 技能靠这几个固定代号处理推荐人、清单外和用户跳过三种情况
-        for code in ("kol", "other", "unknown"):
-            self.assertIn(code, index["sources"])
-        self.assertTrue(all(re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", code) for code in index["sources"]))
-
     def test_closed_list_is_published_with_the_entry_page(self):
         self.problems(FIELDS + BODY)
         items = [{"id": "same-thing-abc123", "outcome": "duplicate", "entry": "issues/sample-entry"}, {"id": "vague-report-def456", "outcome": "unclear"}]
@@ -397,11 +387,10 @@ class RepositoryTest(unittest.TestCase):
         self.assertIn(f"- Version {current}, ", rules)
 
     def test_installed_skills_accept_the_submit_address(self):
-        # 用户装的 SKILL.md 只往 algorover.ai 下的地址投稿和报到，改了地址要先过这一条
-        for url in (community.SPEC["site"]["submit_url"], community.SPEC["checkin"]["url"]):
-            address = urlsplit(url)
-            self.assertEqual(address.scheme, "https")
-            self.assertTrue(address.hostname == "algorover.ai" or address.hostname.endswith(".algorover.ai"))
+        # 用户装的 SKILL.md 只往 algorover.ai 下的地址投稿，改了地址要先过这一条
+        address = urlsplit(community.SPEC["site"]["submit_url"])
+        self.assertEqual(address.scheme, "https")
+        self.assertTrue(address.hostname == "algorover.ai" or address.hostname.endswith(".algorover.ai"))
 
     def test_every_action_has_a_meaning(self):
         allowed = community.SPEC["records"]["issues"]["frontmatter"]["properties"]["actions"]["items"]["enum"]
