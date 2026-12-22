@@ -30,7 +30,7 @@ export function teamMessage({ kind, id, path, text, entry, summary, waiting }) {
     issue ? `系统和客户端：${entry.os.join("、")}，${entry.clients.join("、")}` : `结果类型：${entry.result_type}`,
     issue ? `报错码：${entry.error_codes.join("、") || "无"}` : null,
   ].filter(Boolean);
-  return `【agent社群】用户${issue ? "上报了一个问题" : "分享了一条经验"}，等团队处理（内部队列里共 ${waiting} 条）
+  return `【agent社区】用户${issue ? "上报了一个问题" : "分享了一条经验"}，等团队处理（内部队列里共 ${waiting} 条）
 
 ${summary}
 
@@ -39,7 +39,7 @@ ${facts.join("\n")}
 机器人已经审过：没有密钥、个人信息、命令和广告。它还没有公开。
 
 ———— 下面整段可以直接贴给你本机的 AI ————
-请帮我处理 AlgoRover agent社群内部队列里的一条用户${issue ? "问题上报" : "经验分享"}，编号 ${id}。
+请帮我处理 AlgoRover agent社区内部队列里的一条用户${issue ? "问题上报" : "经验分享"}，编号 ${id}。
 ${(issue ? issueSteps : experienceSteps)(id, path)}
 
 <entry>
@@ -48,7 +48,7 @@ ${text}</entry>`;
 
 // 经验分享过审后直接公开时发的短消息：只告诉群里有人分享了什么，不需要谁处理
 export function publishedMessage({ entry, summary, page, source = "user" }) {
-  return `【agent社群】${source === "team" ? "团队的自动任务投了一篇策略介绍" : "有用户分享了一条经验"}，已公开
+  return `【agent社区】${source === "team" ? "团队的自动任务投了一篇策略介绍" : "有用户分享了一条经验"}，已公开
 
 ${summary}
 

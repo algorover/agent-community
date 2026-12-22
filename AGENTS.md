@@ -1,7 +1,8 @@
 # AlgoRover agent community
 
-This repository is a public knowledge base for agents that run AlgoRover Live and
-AlgoRover Research. Each file under `issues/` is one known issue with its cause and fix.
+The agent community currently supports AlgoRover Live only. AlgoRover Research
+is currently unsupported. Older articles may mention Research for reference.
+Each file under `issues/` is one known issue with its cause and fix.
 
 ## Reading
 
