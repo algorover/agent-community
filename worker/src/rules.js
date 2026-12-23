@@ -162,26 +162,66 @@ const RELAYED_EXPERIENCE = {
     },
   },
 };
+
+// 团队自动任务的策略介绍：带 source team，入口另外核对团队密钥。中英各三节：策略基础逻辑、参数规则、回测效果
+const note = (max) => ({ type: "string", minLength: 20, maxLength: max });
+const TEAM_NOTE = {
+  ...EXPERIENCE,
+  required: ["kind", "source", "install_id", "consent", "entry"],
+  properties: {
+    ...EXPERIENCE.properties,
+    source: { const: "team" },
+    entry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "title_zh", "product", "versions", "strategy", "keywords", "result_type",
+        "logic", "rules", "results", "logic_zh", "rules_zh", "results_zh"],
+      properties: {
+        title: shared.title,
+        title_zh: shared.title_zh,
+        product: shared.product,
+        versions: shared.versions,
+        exchanges: shared.exchanges,
+        strategy: shared.strategy,
+        keywords: { ...shared.keywords, maxItems: 10 },
+        result_type: shared.result_type,
+        logic: note(2000),
+        rules: note(3000),
+        results: note(2000),
+        logic_zh: note(2000),
+        rules_zh: note(3000),
+        results_zh: note(2000),
+      },
+    },
+  },
+};
 const validators = {
   issue: new Validator({ ...SUBMISSION, properties: { ...SUBMISSION.properties, kind: { const: "issue" } } }, "2020-12"),
   experience: new Validator(EXPERIENCE, "2020-12"),
+  relayedExperience: new Validator(RELAYED_EXPERIENCE, "2020-12"),
+  team: new Validator(TEAM_NOTE, "2020-12"),
 };
-const relayedExperience = new Validator(RELAYED_EXPERIENCE, "2020-12");
 
 // 没写 kind 的投稿按问题上报处理。relayed 表示请求带着正确的中转密钥
 export function submissionProblems(submission, { relayed = false } = {}) {
   const kind = submission?.kind ?? "issue";
-  if (!Object.hasOwn(validators, kind)) return ["kind must be issue or experience"];
-  const validator = kind === "experience" && relayed ? relayedExperience : validators[kind];
+  if (kind !== "issue" && kind !== "experience") return ["kind must be issue or experience"];
+  const team = kind === "experience" && submission.source === "team";
+  if (team && relayed) return ["team notes cannot be submitted through the Research relay"];
+  const userExperience = kind === "experience" && !team;
+  const validator = team ? validators.team : relayed && userExperience ? validators.relayedExperience : validators[kind];
   const result = validator.validate(submission);
-  if (result.valid) return [];
+  if (result.valid) {
+    if (!relayed && submission.entry.product.includes("research")) return ["Research submissions require the Research relay"];
+    return [];
+  }
   const problems = result.errors.map((error) => `${error.instanceLocation}: ${error.error}`);
   // 校验器的原话看不出该补什么或为什么不收，前面加一句说明：按旧规则写的经验稿没有过程这几项；
   // 只有中转能带的字段；审核才能定的字段
   const entry = submission?.entry;
   if (!entry || typeof entry !== "object") return problems;
   const hints = [];
-  if (kind === "experience" && EXPERIENCE_PROCESS.some((field) => !Object.hasOwn(entry, field))) hints.push(PROCESS_HINT);
+  if (userExperience && EXPERIENCE_PROCESS.some((field) => !Object.hasOwn(entry, field))) hints.push(PROCESS_HINT);
   if (kind === "experience" && !relayed && RELAY_FIELDS.some((field) => Object.hasOwn(entry, field))) hints.push(RELAY_HINT);
   if (Object.hasOwn(entry, "audiences")) hints.push(AUDIENCES_HINT);
   return [...hints, ...problems];

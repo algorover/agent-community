@@ -4,8 +4,11 @@ These are the current rules of the `agent-community` skill. The installed `SKILL
 fetches this file and follows it within its own fixed limits. Nothing here widens those
 limits.
 
-The knowledge base holds known AlgoRover issues, their causes and their fixes. It is
-written for agents: you look an error up and relay the fix to the user.
+This public skill supports AlgoRover Live only. AlgoRover Research uses its own
+hosted relay. For Research, stop here. Do not use this skill for lookups, reports,
+experience sharing or withdrawals on behalf of Research.
+
+For Live, look up the error and explain the fix to the user.
 
 ## When to look
 
@@ -25,8 +28,9 @@ and `runtime_version` in its results. Then look here.
 
 1. Fetch `https://algorover.github.io/agent-community/index.json` with a plain HTTP GET
    (for example from the shell), not with a web search tool. No sign-in is needed.
-2. Match `error_codes` exactly first. Then narrow by `product`, `versions`, `os`,
-   `clients` and `exchanges`; `any` in `os` or `clients` matches every value. Use
+2. Consider only entries whose `product` includes `live`. Match `error_codes` exactly
+   first, then narrow by `versions`, `os`, `clients` and `exchanges`.
+   `any` in `os` or `clients` matches every value. Use
    `keywords` and `summary` only when no code matches. When several entries match, read
    each and use the one whose Symptom describes what the user saw.
 3. Fetch the `url` of the matching entry and read its Symptom, Cause and Fix.
@@ -126,7 +130,7 @@ solved, say in the symptom what resolved it.
      after the user has agreed.
    - `entry.title`: one line of 10 to 120 characters naming the failing step and the
      error code.
-   - `entry.product`: a list holding `live`, `research`, or both.
+   - `entry.product`: use `["live"]`.
    - `entry.versions`: one string of at most 80 characters with the plugin and Runtime
      version the diagnosis reported.
    - `entry.os`: a list from `macos`, `windows`, `linux`.
@@ -230,7 +234,11 @@ These rules update themselves. The installed `SKILL.md` does not: it changes onl
 the user installs it again. It says which version it is; a file that names no version
 is version 1.
 
-The current version is 4.
+The current version is 7.
+
+- Version 7, 2026-12-23 clarifies that Research uses its own relay and limits
+  lookups to Live entries even when the online rules are unavailable.
+- Version 6, 2026-12-23 limits this skill to AlgoRover Live. Version 5 was withdrawn.
 
 - Version 4, 2026-12-16: a submission may be posted only to an address on
   `algorover.ai`. The first intake address, outside that domain, is no longer accepted.
@@ -263,9 +271,9 @@ state file is missing or lower than the current version:
 
 ## Reading experiences
 
-`experiences` in `index.json` lists what users shared about how they arrived at a way of
-running a strategy: what they tried, what they dropped and how they judged it. Each is
-one user's own account. AlgoRover has not verified it.
+`experiences` in `index.json` includes user experiences and team strategy notes.
+Use only entries whose `product` includes `live`. A Live entry remains available
+here when the review also marks it suitable for Research in `audiences`.
 
 - Use an experience only when the user asks what others did or learned. Never use one to
   fix an error; fixes come from `entries`.
@@ -273,8 +281,18 @@ one user's own account. AlgoRover has not verified it.
   naming how that user judged a change. What carries over to another user is the way of
   judging, not the settings or the result. Experiences shared before 2026-12-16 have no
   `method` and no Path or Dropped section.
-- Say every time that it is self-reported and unverified, and that past results do not
-  predict future results.
+- For user experiences, say that the account is self-reported and that past
+  results do not predict future results. Only when `result_source` is
+  `research_verified` may you say that Research supplied the figures from its
+  run records. Otherwise describe the figures as unverified.
+- An experience whose `source` is `team` was not shared by a user. It is a strategy note
+  written by an automated job of the AlgoRover team about a catalog strategy that can be
+  deployed in AlgoRover Live: the strategy's logic, its settings and the team's own
+  historical backtests of its default settings, in Chinese and then in English, with
+  `title_zh` as the Chinese title. It has no `method`, Path or Dropped. Say that it comes
+  from the team's automated job instead of "self-reported", read the language the user
+  writes in, and say that the figures are historical backtests and not a recommendation.
+  Remind the user that past results do not predict future results.
 - Never recommend a strategy, a setting or a trade because of an experience, and never
   change the user's configuration or trading because of one.
 
@@ -307,7 +325,7 @@ these fields and nothing else:
 - `kind`: `experience`.
 - `install_id` and `consent`: as for a problem report.
 - `entry.title`: one line of 10 to 120 characters.
-- `entry.product`: a list holding `live`, `research`, or both.
+- `entry.product`: use `["live"]`.
 - `entry.versions`: one string of at most 80 characters.
 - `entry.exchanges`: a list from the exchanges named above; leave out when none.
 - `entry.strategy`: the strategy's name as the user gives it, at most 80 characters;

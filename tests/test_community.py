@@ -228,6 +228,47 @@ A narrower range produced more trades and smaller ones.
 """
 
 
+TEAM_NOTE = """---
+id: sample-experience
+title: "HYPE 2h Mean Reversion | Sample Flip v1.1.7"
+title_zh: "HYPE 2 小时均值回归 | Sample Flip v1.1.7"
+product: [live]
+versions: "strategy 1.1.7, backtest engine 1.231.34"
+exchanges: [binance, okx]
+strategy: "Sample Flip"
+keywords: [mean reversion, HYPE]
+result_type: backtest
+source: team
+status: team_run
+updated: "2026-12-18"
+---
+
+## 1. 策略基础逻辑
+
+策略在 HYPE 的 2 小时线上低位买入、高位卖出。
+
+## 2. 参数规则
+
+- **交易所**：AlgoRover Live 上的 Binance 和 OKX。
+
+## 3. 回测效果
+
+AlgoRover 365 天：收益 -5.65%，平仓 81 笔。
+
+## 1. Strategy Logic
+
+The strategy buys oversold dips in HYPE on 2-hour bars and sells overbought rallies.
+
+## 2. Settings and Rules
+
+- **Exchanges**: Binance and OKX in AlgoRover Live.
+
+## 3. Backtest Results
+
+AlgoRover, 365 days: return -5.65%, 81 closed trades.
+"""
+
+
 class ExperienceTest(EntryTest):
     def test_experience_with_its_path_is_indexed_by_method(self):
         # 仓库里的样例条目就是云函数按现在的格式拼出来的那一条
@@ -294,6 +335,39 @@ class ExperienceTest(EntryTest):
         (self.root / "experiences" / "sample-experience.md").write_text(EXPERIENCE.replace("exchanges: [binance]", "exchanges: [alpaca]"), encoding="utf-8")
         self.assertEqual(community.read(self.root, Path("experiences/sample-experience.md"))["problems"], [])
         self.assertEqual(self.problems(FIELDS.replace("error_codes:", "exchanges: [alpaca]\nerror_codes:") + BODY), [])
+
+    def test_team_note_carries_the_team_notice_and_is_listed_apart_from_user_experiences(self):
+        (self.root / "experiences").mkdir()
+        (self.root / "experiences" / "sample-experience.md").write_text(TEAM_NOTE, encoding="utf-8")
+        self.assertEqual(community.read(self.root, Path("experiences/sample-experience.md"))["problems"], [])
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        index = json.loads((site / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual((index["experiences"][0]["source"], index["experiences"][0]["status"]), ("team", "team_run"))
+        self.assertIn("automated job of the AlgoRover team", index["team_experiences_notice"])
+        page = (site / "experiences" / "sample-experience.html").read_text(encoding="utf-8")
+        self.assertIn("automated job of the AlgoRover team", page)
+        self.assertNotIn("Shared by a user", page)
+        self.assertIn("HYPE 2 小时均值回归", page)
+        self.assertEqual(index["experiences"][0]["summary"],
+                         "策略在 HYPE 的 2 小时线上低位买入、高位卖出。")
+        self.assertIn("## Team strategy notes", (site / "llms.txt").read_text(encoding="utf-8"))
+
+    def test_status_follows_source(self):
+        (self.root / "experiences").mkdir()
+        (self.root / "experiences" / "sample-experience.md").write_text(TEAM_NOTE.replace("status: team_run", "status: self_reported"), encoding="utf-8")
+        problems = community.read(self.root, Path("experiences/sample-experience.md"))["problems"]
+        self.assertEqual(problems, ["field status: must be team_run when source is team"])
+
+    def test_team_note_uses_the_team_headings_and_a_user_experience_may_not(self):
+        (self.root / "experiences").mkdir()
+        path = self.root / "experiences" / "sample-experience.md"
+        path.write_text(EXPERIENCE.replace("source: user", "source: team").replace("status: self_reported", "status: team_run"), encoding="utf-8")
+        problems = community.read(self.root, Path("experiences/sample-experience.md"))["problems"]
+        self.assertTrue(problems[0].startswith("second-level headings must be exactly, in order: 1. 策略基础逻辑"))
+        path.write_text(TEAM_NOTE.replace("source: team", "source: user").replace("status: team_run", "status: self_reported"), encoding="utf-8")
+        problems = community.read(self.root, Path("experiences/sample-experience.md"))["problems"]
+        self.assertTrue(problems[0].startswith("second-level headings must be exactly, in order: Setup"))
 
     def test_experience_may_not_claim_to_be_official(self):
         (self.root / "experiences").mkdir()

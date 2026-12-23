@@ -101,9 +101,11 @@ def read(root, path):
         problems.append(f"field {'.'.join(str(p) for p in error.path) or '(whole block)'}: {error.message}")
     tokens = MARKDOWN.parse(body)
     found = sections(body, tokens)
-    # 经验条目在加入 Path 和 Dropped 之前发布的那几条只有三节，照旧有效
-    if [title for title, _ in found] not in (spec["headings"], spec.get("earlier_headings")):
-        problems.append(f"second-level headings must be exactly, in order: {', '.join(spec['headings'])}")
+    # 团队写的策略介绍用自己的中英三节；用户的经验在加入 Path 和 Dropped 之前发布的那几条只有三节，照旧有效
+    team = isinstance(meta, dict) and meta.get("source") == "team" and "team_headings" in spec
+    allowed = [spec["team_headings"]] if team else [spec["headings"], spec.get("earlier_headings")]
+    if [title for title, _ in found] not in allowed:
+        problems.append(f"second-level headings must be exactly, in order: {', '.join(allowed[0])}")
     if any(token.type == "heading_open" and token.tag != "h2" for token in tokens):
         problems.append("only second-level headings are allowed")
     problems += [f"section {title} is empty" for title, content in found if not content]
@@ -112,6 +114,9 @@ def read(root, path):
         return record
     if meta["id"] != path.stem:
         problems.append(f"id must equal the file name: {path.stem}")
+    # 经验条目的状态跟着来源走：用户分享的是自述，团队自动任务做的是团队运行
+    if "statuses" in spec and meta["status"] != spec["statuses"][meta["source"]]:
+        problems.append(f"field status: must be {spec['statuses'][meta['source']]} when source is {meta['source']}")
     record["meta"], record["sections"], record["body"] = meta, dict(found), body.strip()
     return record
 
@@ -163,7 +168,7 @@ def plain(text):
 def index_entry(record):
     base, meta = SPEC["site"]["base_url"], record["meta"]
     stem = record["path"][:-len(".md")]
-    summary = plain(record["sections"][SPEC["records"][record["path"].split("/")[0]]["headings"][0]])
+    summary = plain(next(iter(record["sections"].values())))
     return {**meta, "summary": summary[:SUMMARY_LENGTH], "url": f"{base}{stem}.md", "page": f"{base}{stem}.html"}
 
 
@@ -184,7 +189,7 @@ def page(title, description, address, content):
 
 def entry_page(entry, record):
     kind = record["path"].split("/")[0]
-    facts =[("Product", ", ".join(entry["product"])), ("Versions", entry["versions"]), ("Fixed in", entry.get("fixed_in", "")),
+    facts =[("中文标题", entry.get("title_zh", "")), ("Product", ", ".join(entry["product"])), ("Versions", entry["versions"]), ("Fixed in", entry.get("fixed_in", "")),
              ("Operating system", ", ".join(entry.get("os", []))), ("AI client", ", ".join(entry.get("clients", []))),
              ("Exchange", ", ".join(entry.get("exchanges", []))), ("Strategy", entry.get("strategy", "")),
              ("Strategy version", " ".join(entry.get("strategy_ref", {}).values())), ("Method", entry.get("method", "")),
@@ -192,7 +197,7 @@ def entry_page(entry, record):
              ("Status", f"{entry['status']} ({entry['source']})"), ("Updated", entry["updated"])]
     title = record["meta"]["title"]
     body = MARKDOWN.render(record["body"])
-    kind_notice = SPEC["records"][kind].get("notice")
+    kind_notice = SPEC["records"][kind].get("team_notice" if entry["source"] == "team" else "notice")
     content = f"<h1>{html.escape(title)}</h1>\n"
     if kind_notice:
         content += f"<p><strong>{html.escape(kind_notice)}</strong></p>\n"
@@ -210,7 +215,11 @@ def llms_text(issues, experiences):
              "", "## Issues", ""]
     lines += [f"- [{entry['title']}]({entry['url']}): {', '.join(entry['error_codes']) or ', '.join(entry['keywords'])}" for entry in issues]
     lines += ["", "## Experiences", "", SPEC["records"]["experiences"]["notice"], ""]
-    lines += [f"- [{entry['title']}]({entry['url']}): {entry.get('method') or ', '.join(entry['keywords'])}" for entry in experiences]
+    listed = lambda source: [f"- [{entry['title']}]({entry['url']}): {entry.get('method') or ', '.join(entry['keywords'])}"
+                             for entry in experiences if entry["source"] == source]
+    lines += listed("user")
+    if listed("team"):
+        lines += ["", "## Team strategy notes", "", SPEC["records"]["experiences"]["team_notice"], ""] + listed("team")
     return "\n".join(lines) + "\n"
 
 
@@ -257,7 +266,8 @@ def build(root):
     handled = [{**item, **({"page": entries[item["entry"] + ".md"]["page"]} if "entry" in item else {})} for item in closed(root, records)[0]]
     write(CLOSED, json.dumps({"notice": SPEC["closed"]["notice"], "outcomes": SPEC["closed"]["outcomes"], "closed": handled}, ensure_ascii=False, indent=2) + "\n")
     index = {"name": site["name"], "notice": site["notice"], "submit_url": site["submit_url"], "closed_url": site["base_url"] + CLOSED, "counts": counts, "actions": SPEC["actions"],
-             "entries": issues, "experiences_notice": SPEC["records"]["experiences"]["notice"], "experiences": experiences}
+             "entries": issues, "experiences_notice": SPEC["records"]["experiences"]["notice"],
+             "team_experiences_notice": SPEC["records"]["experiences"]["team_notice"], "experiences": experiences}
     write("index.json", json.dumps(index, ensure_ascii=False, indent=2) + "\n")
     write("llms.txt", llms_text(issues, experiences))
     write("index.html", home_page(issues, experiences))

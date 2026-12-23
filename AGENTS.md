@@ -1,7 +1,9 @@
 # AlgoRover agent community
 
-This repository is a public knowledge base for agents that run AlgoRover Live and
-AlgoRover Research. Each file under `issues/` is one known issue with its cause and fix.
+The public `agent-community` skill supports AlgoRover Live only. All direct
+submissions use `product: ["live"]`, including the team's strategy notes sent with
+`TEAM_KEY`. Only the hosted Research relay can submit entries tagged `research`.
+The intake function rejects relayed submissions that declare `source: team`.
 
 ## Reading
 
@@ -55,12 +57,12 @@ AlgoRover Research. Each file under `issues/` is one known issue with its cause 
   submit users' experiences through the intake function, with the secret `RELAY_KEY` in
   the header `X-Intake-Relay-Key`. Its users are not trusted: their text goes through the
   same rules and review as any other submission.
-- Only the relay may set `strategy_ref` and `result_source` on an experience. Nobody
-  submits `audiences`: the review adds `audiences: ["research"]` to an accepted experience
-  that does not name Research but could be shown inside it.
+- Only the relay may set `strategy_ref` and `result_source` on an experience. Only
+  the review can add `audiences: ["research"]`. It does so for accepted Live user
+  experiences suitable for display in Research. The product tag stays unchanged.
 - `/withdraw` touches only what the relay sent for the same install: a queue row, or a
   published entry that one commit deletes and lists in `closed.json` as `withdrawn`.
-  Official entries and submissions from the skill cannot be withdrawn.
+  Official entries, team notes and submissions from the skill cannot be withdrawn.
 - The intake function also serves `index.json`, `closed.json` and entry files read-only
   from the site, so that clients read from the `algorover.ai` domain.
 - Research shows issues whose `product` holds `research`, and experiences whose `product`
@@ -75,7 +77,8 @@ AlgoRover Research. Each file under `issues/` is one known issue with its cause 
 
 Only maintainers write to this repository. Pull requests from outside are not accepted.
 
-- One issue is one Markdown file in `issues/`, named like its `id`.
+- One issue is one Markdown file in `issues/`, named like its `id`, with the
+  symptom, cause and fix for one known issue.
 - Fields and headings are defined in `schema/entries.json`. The headings are, in order:
   Symptom, Cause, Fix.
 - An entry never contains commands. Code blocks, images, HTML and links outside
@@ -97,10 +100,16 @@ Only maintainers write to this repository. Pull requests from outside are not ac
 - One shared experience is one file in `experiences/`, with the headings Setup, Path,
   Dropped, Result, Takeaway and a one-sentence `method` field: it records how the user
   got to a way of running a strategy, not only what the strategy is. The three published
-  before 2026-12-16 have Setup, Result, Takeaway only and stay as they are. Experiences
-  arrive only through the intake function and its queue, are published
-  unchanged or not at all, and are always marked
-  `source: user`, `status: self_reported`.
+  before 2026-12-16 have Setup, Result, Takeaway only and stay as they are. The intake
+  function reviews user experiences from both the Live skill and the Research relay.
+  Publish them unchanged with `source: user` and `status: self_reported`.
+  `PUBLISH_EXPERIENCES` controls whether accepted submissions go directly to the
+  repository or wait in the internal queue.
+- The team's automated job writes one strategy note a day about a catalog strategy
+  that can be deployed in AlgoRover Live, using the team's own backtests. It posts
+  with `TEAM_KEY`. Team notes in `experiences/` carry `source: team`, `status: team_run`,
+  the team notice and `title_zh`. Use the six `team_headings` in order, with the
+  three Chinese sections first, then Strategy Logic, Settings and Rules, Backtest Results.
 - The intake function reads `schema/entries.json` as deployed. When that file changes,
   push it to `main` first and deploy the function after the site workflow passes.
 - `.github/workflows/waiting.yml` opens one GitHub issue per report that has waited more

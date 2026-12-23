@@ -1,5 +1,5 @@
 import spec from "../../schema/entries.json" with { type: "json" };
-import { FOLDERS, chinaDay, compose, composeExperience, slug } from "./entry.js";
+import { FOLDERS, chinaDay, compose, composeExperience, composeTeamNote, slug } from "./entry.js";
 import { answerPending } from "./answer.js";
 import { COMMIT_ATTEMPTS, commitTree, createFile, headSha, readFileIfExists, repoToken } from "./github.js";
 import { notifyPublished, notifyTeam } from "./notify.js";
@@ -103,7 +103,12 @@ async function submit(request, env, ctx, relayed) {
   const invalid = submissionProblems(submission, { relayed });
   if (invalid.length) return reject(400, invalid);
 
-  const { entry, install_id: installId, kind = "issue", dry_run: dryRun = false } = submission;
+  const { entry, install_id: installId, kind = "issue", dry_run: dryRun = false, source = "user" } = submission;
+  const team = source === "team";
+  // 自称团队的投稿要带团队密钥；没配密钥时一律不收，别人自己写 source 不起作用
+  if (team && !(env.TEAM_KEY && request.headers.get("X-Team-Key") === env.TEAM_KEY)) {
+    return reject(403, ["source team is accepted only from the AlgoRover team's own job"]);
+  }
   const folder = FOLDERS[kind];
   const now = new Date();
   const day = chinaDay(now);
@@ -118,10 +123,12 @@ async function submit(request, env, ctx, relayed) {
     entry: `${spec.site.base_url}${FOLDERS[other.kind]}/${other.id}.md`,
     reason: "An entry with this title is already published.",
   });
-  const { text, body } = kind === "experience" ? composeExperience(entry, id, day) : compose(entry, id, day);
+  const { text, body } = team ? composeTeamNote(entry, id, day)
+    : kind === "experience" ? composeExperience(entry, id, day) : compose(entry, id, day);
   // 用户填的每一段文字都过一遍密钥和个人信息的规则
   const texts = Object.values(entry).flat().filter((value) => typeof value === "string");
-  const refused = [...secretProblems(texts), ...bodyProblems(body, spec.records[folder].headings)];
+  const headings = team ? spec.records.experiences.team_headings : spec.records[folder].headings;
+  const refused = [...secretProblems(texts), ...bodyProblems(body, headings)];
   if (refused.length) return reject(422, refused);
 
   // 同一份稿的重发直接回上一次的结果，不计数、不审核；标题相同的另一份稿按重复处理
@@ -143,12 +150,13 @@ async function submit(request, env, ctx, relayed) {
   }
   const remember = () => Promise.all(reported.map((key) => env.LIMITS.put(key, id, { expirationTtl: WEEK_SECONDS })));
 
-  if (await overLimit(env, await limitCounters(env, day, installId, request, relayed, dryRun))) {
+  // 已验证的团队投稿不占用户额度。普通投稿和中转投稿分别计算限额。
+  if (!team && await overLimit(env, await limitCounters(env, day, installId, request, relayed, dryRun))) {
     return reject(429, ["daily submission limit reached; try again tomorrow"]);
   }
 
   const existing = candidates(entry, await listKind(env.DB, kind));
-  const verdict = await review(env.ANTHROPIC_API_KEY, kind, entry, existing);
+  const verdict = await review(env.ANTHROPIC_API_KEY, team ? "team" : kind, entry, existing);
   if (verdict.duplicate_of) {
     const match = existing.find((item) => item.id === verdict.duplicate_of);
     if (!match) throw new Error("review named an entry that does not exist");
@@ -162,9 +170,9 @@ async function submit(request, env, ctx, relayed) {
   // 试运行到这里为止：各项检查和审核都走过了，不进队列、不发布、不提醒，也不记「这个安装报过这个码」
   if (dryRun) return answer(200, { status: "dry_run", id, note: "Passed every check. Nothing was stored or published." });
 
-  // 经验通过审核、全文适合在 Research 里展示、产品里又没有 research 时，条目带上 audiences: ["research"]
-  const audiences = kind === "experience" && verdict.research_suitable && !entry.product.includes("research") ? ["research"] : [];
-  const final = audiences.length ? composeExperience(entry, id, day, { audiences }).text : text;
+  // 只有用户经验能由审核补充 Research 展示范围，团队文章保留双语格式和来源。
+  const addAudience = !team && kind === "experience" && verdict.research_suitable && !entry.product.includes("research");
+  const final = addAudience ? composeExperience(entry, id, day, { audiences: ["research"] }).text : text;
 
   // 问题上报看 PUBLISH，经验分享看 PUBLISH_EXPERIENCES。是 queue 时，审核通过的投稿只进内部队列，
   // 由团队看过再放进仓库；是 public 时直接发布
@@ -172,7 +180,7 @@ async function submit(request, env, ctx, relayed) {
     await enqueue(env.DB, kind, id, entry.title, submissionHash, `${folder}/${id}.md`, final, now, origin);
     await remember();
     // 投稿已经存好，提醒在回复之后发；发不出去会记进云函数日志，不影响这次投稿
-    ctx.waitUntil(notifyTeam(env, { kind, id, path: `${folder}/${id}.md`, text: final, entry, summary: verdict.summary_zh }));
+    ctx.waitUntil(notifyTeam(env, { kind, source, id, path: `${folder}/${id}.md`, text: final, entry, summary: verdict.summary_zh }));
     return answer(202, received);
   }
   const token = await repoToken(env);
@@ -186,7 +194,7 @@ async function submit(request, env, ctx, relayed) {
   await record(env.DB, kind, id, entry, submissionHash, now, origin);
   await remember();
   // 经验已经公开，群里的短消息在回复之后发；发不出去会记进云函数日志，不影响这次投稿
-  if (kind === "experience") ctx.waitUntil(notifyPublished(env, { entry, summary: verdict.summary_zh, page: published.page }));
+  if (kind === "experience") ctx.waitUntil(notifyPublished(env, { entry, summary: verdict.summary_zh, page: published.page, source }));
   return answer(201, published);
 }
 

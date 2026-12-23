@@ -39,8 +39,8 @@ export function compose(entry, id, day) {
   return render(meta, HEADINGS, [entry.symptom, PENDING_CAUSE, PENDING_FIX]);
 }
 
-// 用户分享的经验：永远标成用户自述，没有修复动作。strategy_ref 和 result_source 只有中转来的稿才有；
-// audiences 由审核决定（全文适合在 Research 里展示时是 ["research"]）。没有的字段不写进条目
+// 用户经验标为用户自述。只有 Research 中转的稿件可带 strategy_ref 和 result_source。
+// 审核决定是否添加 audiences。没有的字段不写进条目。
 export function composeExperience(entry, id, day, { audiences = [] } = {}) {
   const meta = {
     id,
@@ -56,10 +56,30 @@ export function composeExperience(entry, id, day, { audiences = [] } = {}) {
     ...(entry.result_source ? { result_source: entry.result_source } : {}),
     ...(audiences.length ? { audiences } : {}),
     source: "user",
-    status: "self_reported",
+    status: spec.records.experiences.statuses.user,
     updated: day,
   };
   return render(meta, spec.records.experiences.headings, [entry.setup, entry.path, entry.dropped, entry.result, entry.takeaway]);
+}
+
+// 团队自动任务的策略介绍标为团队运行，正文先写中文三节，再写英文三节。
+export const TEAM_SECTIONS = ["logic_zh", "rules_zh", "results_zh", "logic", "rules", "results"];
+export function composeTeamNote(entry, id, day) {
+  const meta = {
+    id,
+    title: entry.title,
+    title_zh: entry.title_zh,
+    product: entry.product,
+    versions: entry.versions,
+    exchanges: entry.exchanges ?? [],
+    strategy: entry.strategy,
+    keywords: entry.keywords,
+    result_type: entry.result_type,
+    source: "team",
+    status: spec.records.experiences.statuses.team,
+    updated: day,
+  };
+  return render(meta, spec.records.experiences.team_headings, TEAM_SECTIONS.map((key) => entry[key]));
 }
 
 // 读回一条由 render 写出的条目：字段，以及按小标题切开的各段正文

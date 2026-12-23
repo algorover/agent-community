@@ -1,7 +1,12 @@
 # Intake function
 
-A Cloudflare Worker that receives problem reports from users' agents, reviews them and
-publishes the ones that pass. Nothing is written to GitHub before a report passes review.
+This Cloudflare Worker reviews submissions from the public AlgoRover Live skill,
+the hosted Research relay and the team's automated job. All direct submissions
+require `product: ["live"]`, including problem reports and user experiences from
+the skill and bilingual strategy notes sent with `TEAM_KEY`. Only the Research
+relay can submit entries tagged `research`. It uses `RELAY_KEY` to authenticate
+submissions and withdrawals.
+Nothing is written to GitHub before a submission passes review.
 
 ## What happens to a report
 
@@ -15,7 +20,8 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
    as a duplicate.
 4. One report per install and error code per week: a second report of the same code
    from the same install is answered as a duplicate. Then rate limits per install, per
-   IP and per day.
+   IP and per day. A team strategy note has already passed the `TEAM_KEY` check, so it
+   does not count towards these limits.
 5. Model layer: Claude Haiku 5.5 classifies the report (prompt injection, advertising,
    earnings promises or trading advice, personal or account data, commands or downloads,
    off topic, a record of one run such as a passing retry or pasted logs) and names an existing entry when the report is a duplicate. It sees only
@@ -49,10 +55,11 @@ Observability, and search for `rejected`.
 ## Dry run
 
 To test the function without adding to the queue, send a normal submission with one more
-top-level field, `"dry_run": true`. It goes through every step above, the model review
-included, and counts towards the daily limits. A submission that passes is answered with
-`{"status": "dry_run"}`; it is not stored, not published, the team is not notified and the
-install is not remembered as having reported that error code. A submission that fails is
+top-level field, `"dry_run": true`. Direct user submissions count towards the usual
+daily limits. Research dry runs have a separate limit. Team notes stay exempt from
+user limits. A submission that passes all checks, including model review, receives
+`{"status": "dry_run"}`. The Worker skips storage, publication, team notifications
+and registration of the error code for this install. A submission that fails is
 answered as usual. Users' agents never send this field.
 
 ## Internal queue
@@ -84,22 +91,32 @@ the user hears what became of it, so a dropped submission must be listed in
 
 ## Registry
 
-`schema.sql` defines one D1 table, `entries`: id, kind, title, error codes and keywords of
-every published entry, plus the fingerprint of the submission for entries that came
-through this Worker. The repository stays the place where entries are published; the
-registry is what the Worker checks duplicates against, because the site's `index.json` is
-a minute or two behind the repository. Minute 17 of every hour reconciles the registry
-with `index.json`: entries added or edited in the repository are picked up, and entries
-that left the repository more than an hour ago are removed. See `src/registry.js`.
+Alongside `queue`, `schema.sql` defines the D1 table `entries`. It stores the id, kind,
+title, error codes and keywords of every published entry, plus the fingerprint of
+the submission for entries that came through this Worker. The Worker checks
+the registry for duplicates because the site's `index.json` is a minute or two
+behind the repository. At minute 17 of every hour, the Worker reconciles the registry
+with `index.json`. It picks up new or edited entries and removes those that left the
+repository more than an hour ago. See `src/registry.js`.
 
-A submission with `kind: experience` takes the same path with its own fields and its own
-review instructions, and is committed to `experiences/<id>.md` as self-reported.
+User experiences from the Live skill and the Research relay are published under
+`experiences/<id>.md` with `source: user` and `status: self_reported`.
+
+## Team strategy notes
+
+The team's automated job sends `kind: experience` with `source: team` and the
+`TEAM_KEY` secret in the `X-Team-Key` header. The Worker refuses team submissions
+when this secret is missing or the header does not match. It rejects a relayed
+submission declaring `source: team` even if both keys are valid. Team notes have their
+own review instructions and include `title_zh`, `logic`, `rules`, `results` and
+the corresponding `logic_zh`, `rules_zh`, `results_zh`. They are published under
+`experiences/<id>.md` with `source: team`, `status: team_run` and the team notice.
 
 ## Research relay
 
 The hosted Research service reads the knowledge base and submits its users' experiences
-through this Worker. Research is trusted; its users are not, so everything still goes
-through the same rules and review.
+through this Worker. All relayed user content goes through the same rules and review
+as direct user submissions.
 
 - A request is relayed only when the secret `RELAY_KEY` is set
   (`npx wrangler secret put RELAY_KEY`, the same value as Research's
@@ -111,10 +128,11 @@ through the same rules and review.
 - Limits: a relayed submission skips the per-IP counter and counts against the per-install
   counter and the relay's own daily total `LIMIT_RELAY_TOTAL` (default 200) instead of
   `LIMIT_TOTAL`. A relayed dry run counts only against its own per-install daily counter
-  `LIMIT_RELAY_DRY_RUN` (default 20). Requests without the key keep the limits above.
-- The review of an experience also returns `research_suitable`. It never decides
-  acceptance. When an accepted experience is suitable and `product` lacks `research`, the
-  entry carries `audiences: ["research"]`, which Research uses to show it.
+  `LIMIT_RELAY_DRY_RUN` (default 20). The Live skill uses the regular user limits.
+- The review of a user experience also returns `research_suitable`. This flag is
+  independent of acceptance. When a Live user's experience passes review and is
+  suitable for Research, the Worker adds `audiences: ["research"]` and preserves
+  `product: ["live"]`. This also applies to experiences submitted through the Live skill.
 - `queue` and `entries` store `origin` (`research`) and `install_id` for relayed
   submissions; both are null for everything else. Only the insert at submission time
   writes them; the hourly reconcile must never touch them, or withdrawal stops working.
@@ -129,7 +147,7 @@ through the same rules and review.
   the registry row is deleted.
 - Answers: 200 `{status: withdrawn, id}`, also when it was withdrawn before; 404
   `{status: not_found}` for an unknown id; 403 `{status: refused, reasons}` for an official
-  entry, one sent through the skill, one from another install, or one the team already
+  entry, a team note, one sent through the skill, one from another install, or one the team already
   closed; 503 `{status: unavailable}` when GitHub or D1 fails, after which the same request
   can be sent again.
 
@@ -138,10 +156,11 @@ Pitfalls:
 - An id in `closed.json` must never be published again, or `sh kb check` fails and the site
   stops building. The Worker refuses a submission whose title gives such an id (422, "give
   it a different title").
-- An entry a maintainer publishes from the queue gets a registry row without `origin`, so
-  it cannot be withdrawn through the relay. To keep it withdrawable, note the queue row's
-  `install_id` before deleting the row, and once the registry has the entry (minute 17) set
-  `origin = 'research'` and that `install_id` on its `entries` row.
+- For a manually published queue row with `origin = 'research'`, record its
+  `install_id` before deleting the row. The hourly reconciliation creates an
+  `entries` row with empty relay fields. Set `origin = 'research'` and the original
+  `install_id` on that row to preserve withdrawal rights. Leave both fields empty
+  for all direct submissions.
 
 ### Reading through this domain
 
@@ -205,9 +224,11 @@ and the commit to GitHub run only against the real services after deployment.
    `wrangler.toml`, and generate a private key.
 4. Convert the private key to PKCS#8, which the Worker needs:
    `openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt -in app.pem -out app-pkcs8.pem`
-5. Secrets, each entered with `npx wrangler secret put <NAME>`:
-   `ANTHROPIC_API_KEY` and `GITHUB_APP_PRIVATE_KEY` (the PKCS#8 file's content), and
-   `RELAY_KEY` for the Research relay (see "Research relay").
+5. Enter each secret with `npx wrangler secret put <NAME>`.
+   - Set `ANTHROPIC_API_KEY` and `GITHUB_APP_PRIVATE_KEY` (the PKCS#8 file's content).
+   - Set `RELAY_KEY` to enable the [Research relay](#research-relay).
+   - Set `TEAM_KEY` to enable [team strategy notes](#team-strategy-notes). Use a
+     separate long random string shared only with the team's automated job.
 6. `npx wrangler deploy`. Put the Worker's address followed by `/submit` into
    `submit_url` in `schema/entries.json` and push; reporting is open once the site rebuilds.
 7. Delete the private key files from the computer.
