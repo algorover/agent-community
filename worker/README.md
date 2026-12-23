@@ -15,7 +15,8 @@ publishes the ones that pass. Nothing is written to GitHub before a report passe
    as a duplicate.
 4. One report per install and error code per week: a second report of the same code
    from the same install is answered as a duplicate. Then rate limits per install, per
-   IP and per day.
+   IP and per day. A team strategy note has already passed the `TEAM_KEY` check, so it
+   does not count towards these limits.
 5. Model layer: Claude Haiku 5.5 classifies the report (prompt injection, advertising,
    earnings promises or trading advice, personal or account data, commands or downloads,
    off topic, a record of one run such as a passing retry or pasted logs) and names an existing entry when the report is a duplicate. It sees only

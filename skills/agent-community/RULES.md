@@ -4,8 +4,12 @@ These are the current rules of the `agent-community` skill. The installed `SKILL
 fetches this file and follows it within its own fixed limits. Nothing here widens those
 limits.
 
-The knowledge base holds known AlgoRover issues, their causes and their fixes. It is
-written for agents: you look an error up and relay the fix to the user.
+The agent community currently supports AlgoRover Live only. AlgoRover Research is
+currently unsupported. For Research, explain this limitation and stop here. Do
+not offer community lookups, reports or experience sharing for Research. Older
+articles that mention Research remain available as reference material.
+
+For Live, look up the error and explain the fix to the user.
 
 ## When to look
 
@@ -126,7 +130,7 @@ solved, say in the symptom what resolved it.
      after the user has agreed.
    - `entry.title`: one line of 10 to 120 characters naming the failing step and the
      error code.
-   - `entry.product`: a list holding `live`, `research`, or both.
+   - `entry.product`: use `["live"]`.
    - `entry.versions`: one string of at most 80 characters with the plugin and Runtime
      version the diagnosis reported.
    - `entry.os`: a list from `macos`, `windows`, `linux`.
@@ -230,7 +234,10 @@ These rules update themselves. The installed `SKILL.md` does not: it changes onl
 the user installs it again. It says which version it is; a file that names no version
 is version 1.
 
-The current version is 4.
+The current version is 6.
+
+- Version 6, 2026-12-23 clarifies that community features are available only in
+  AlgoRover Live. Version 5 was withdrawn.
 
 - Version 4, 2026-12-16: a submission may be posted only to an address on
   `algorover.ai`. The first intake address, outside that domain, is no longer accepted.
@@ -315,7 +322,7 @@ these fields and nothing else:
 - `kind`: `experience`.
 - `install_id` and `consent`: as for a problem report.
 - `entry.title`: one line of 10 to 120 characters.
-- `entry.product`: a list holding `live`, `research`, or both.
+- `entry.product`: use `["live"]`.
 - `entry.versions`: one string of at most 80 characters.
 - `entry.exchanges`: a list from the exchanges named above; leave out when none.
 - `entry.strategy`: the strategy's name as the user gives it, at most 80 characters;
