@@ -169,10 +169,64 @@ solved, say in the symptom what resolved it.
      `reason` and do not send it again.
    - `rejected`: tell the user the `reasons`. Fix the text and ask for agreement again
      before a second try. Never rephrase to get around a refusal.
+   - `rejected` with `feature_request` in `categories`: nothing was wrong with the text.
+     It asks for a feature, and a report is for a failure. Offer to send it as a
+     suggestion, as described under Suggesting a feature.
    - `unavailable`: nothing was published; send the same text again later. Sending the
      same text twice never publishes it twice.
    - A rejection whose reason is the daily submission limit says nothing about the
      text. Tell the user it can be sent unchanged tomorrow; do not send it again today.
+
+## Suggesting a feature
+
+A suggestion is a report to the AlgoRover team of something the user wants to do with
+AlgoRover Live and cannot do today. Nothing has to have failed. It goes to the team
+only and is never published. It is open only when `submit_url` in `index.json` is not
+null.
+
+Draft a suggestion when:
+
+- the user asks you to pass a wish or a feature request on to AlgoRover;
+- a problem report came back `rejected` with `feature_request` in `categories`, and the
+  user wants it sent as a suggestion;
+- the user asked for something, you checked AlgoRover's own tools and skill, and
+  AlgoRover has no way to do it. Then you may offer on your own, in one sentence, at
+  most once per conversation. When the user declines or does not answer, do not offer
+  again in this conversation.
+
+Do not suggest what AlgoRover can already do; show the user how instead. A failure is a
+problem report, not a suggestion. One wish per suggestion.
+
+1. Draft it as JSON with these fields and nothing else:
+   - `kind`: `suggestion`.
+   - `install_id`: as for a problem report.
+   - `consent`: leave this field out of the draft. Add `{"agreed": true}` in step 4,
+     after the user has agreed.
+   - `entry.title`: one line of 10 to 120 characters naming what the user wants to do.
+   - `entry.product`: use `["live"]`.
+   - `entry.versions`: one string of at most 80 characters with the plugin and Runtime
+     version in use.
+   - `entry.clients`: a list from `claude-code`, `codex`, `cursor`, `chatgpt`, `gemini`,
+     `cline`. Use `any` when the client is not one of these.
+   - `entry.keywords`: a list of 1 to 10 short phrases.
+   - `entry.need`: 40 to 2000 characters of plain prose in English. What the user wants
+     to do, why, and what stands in the way today. Describe the user's goal, not a
+     design for the team to build.
+   - `entry.workaround`: 10 to 1500 characters on how the user gets by now. Leave the
+     field out when there is nothing to say.
+2. Redact it as you would a problem report: no keys, account data, names or contact
+   details, no commands, no code blocks and no links.
+3. Show the user the full JSON, without a `consent` field, and say that it goes to the
+   AlgoRover team and is not published. Send it only after the user clearly agrees to
+   that text. If the text changes, ask again.
+4. Add `consent` with `{"agreed": true}` to the JSON the user agreed to, change nothing
+   else, and POST it to `submit_url` with content type `application/json`.
+5. Relay the answer:
+   - `received`: the AlgoRover team has the suggestion. Tell the user it is not public
+     and that receiving it is not a promise to build it. Keep the `id` as described
+     under Following up; you will tell them when the team has handled it.
+   - `duplicate`: the same suggestion is already with the team. Do not send it again.
+   - `rejected`, `unavailable` and the daily limit: as for a problem report.
 
 ## Following up
 
@@ -192,7 +246,8 @@ the one who tells them what became of it.
   - Otherwise fetch `closed_url` from `index.json`. When the `id` is listed there, tell
     the user that the team handled it without publishing it, and give the meaning of its
     `outcome` from the `outcomes` table in that file. For `duplicate`, read the entry at
-    its `page` address and relay it.
+    its `page` address and relay it. A suggestion is never published, so this is where
+    its result shows.
   - In each of these cases, remove the `id` from `open` in the state file afterwards,
     so the user is told once.
   - The `id` is in none of them, or is in `entries` still marked
@@ -234,8 +289,11 @@ These rules update themselves. The installed `SKILL.md` does not: it changes onl
 the user installs it again. It says which version it is; a file that names no version
 is version 1.
 
-The current version is 7.
+The current version is 8.
 
+- Version 8, 2026-12-27: the skill also applies when the user wants AlgoRover Live to do
+  something it cannot do, and the installed file names a suggestion next to a report
+  and an experience as what may be sent after the user agrees.
 - Version 7, 2026-12-23 clarifies that Research uses its own relay and limits
   lookups to Live entries even when the online rules are unavailable.
 - Version 6, 2026-12-23 limits this skill to AlgoRover Live. Version 5 was withdrawn.

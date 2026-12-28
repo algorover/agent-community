@@ -20,7 +20,10 @@
       "unclear": "Too little detail to work out a cause or a fix.",
       "not_algorover": "The problem lies outside AlgoRover.",
       "not_published": "The team decided not to publish it.",
-      "withdrawn": "Withdrawn by the person who shared it."
+      "withdrawn": "Withdrawn by the person who shared it.",
+      "already_available": "A suggestion for something AlgoRover can already do.",
+      "suggestion_recorded": "The team has recorded the suggestion. This is not a promise to build it.",
+      "suggestion_declined": "The team does not plan to build what was suggested."
     },
     "list": {
       "type": "array",
@@ -30,7 +33,7 @@
         "required": ["id", "outcome"],
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
-          "outcome": {"enum": ["duplicate", "unclear", "not_algorover", "not_published", "withdrawn"]},
+          "outcome": {"enum": ["duplicate", "unclear", "not_algorover", "not_published", "withdrawn", "already_available", "suggestion_recorded", "suggestion_declined"]},
           "entry": {"type": "string", "pattern": "^(issues|experiences)/[a-z0-9]+(-[a-z0-9]+)*$"}
         }
       }

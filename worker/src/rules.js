@@ -147,6 +147,31 @@ const EXPERIENCE = {
     },
   },
 };
+// 功能建议的投稿：用户想做而现在做不到的事。只给团队看，不发布，所以没有系统、报错码这些查问题用的字段
+const SUGGESTION = {
+  ...SUBMISSION,
+  required: ["kind", "install_id", "consent", "entry"],
+  properties: {
+    kind: { const: "suggestion" },
+    install_id: SUBMISSION.properties.install_id,
+    consent: SUBMISSION.properties.consent,
+    dry_run: SUBMISSION.properties.dry_run,
+    entry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "product", "versions", "clients", "keywords", "need"],
+      properties: {
+        title: fields.title,
+        product: fields.product,
+        versions: fields.versions,
+        clients: fields.clients,
+        keywords: { ...fields.keywords, maxItems: 10 },
+        need: { type: "string", minLength: 40, maxLength: 2000 },
+        workaround: { type: "string", minLength: 10, maxLength: 1500 },
+      },
+    },
+  },
+};
 // 只有经 Research 中转（带中转密钥）的经验稿才能带的两项：策略在目录里的编号和版本，结果由谁填写。
 // audiences 由审核决定，谁的投稿都不能带
 const RELAY_FIELDS = ["strategy_ref", "result_source"];
@@ -198,6 +223,7 @@ const TEAM_NOTE = {
 const validators = {
   issue: new Validator({ ...SUBMISSION, properties: { ...SUBMISSION.properties, kind: { const: "issue" } } }, "2020-12"),
   experience: new Validator(EXPERIENCE, "2020-12"),
+  suggestion: new Validator(SUGGESTION, "2020-12"),
   relayedExperience: new Validator(RELAYED_EXPERIENCE, "2020-12"),
   team: new Validator(TEAM_NOTE, "2020-12"),
 };
@@ -205,7 +231,7 @@ const validators = {
 // 没写 kind 的投稿按问题上报处理。relayed 表示请求带着正确的中转密钥
 export function submissionProblems(submission, { relayed = false } = {}) {
   const kind = submission?.kind ?? "issue";
-  if (kind !== "issue" && kind !== "experience") return ["kind must be issue or experience"];
+  if (!["issue", "experience", "suggestion"].includes(kind)) return ["kind must be issue, experience or suggestion"];
   const team = kind === "experience" && submission.source === "team";
   if (team && relayed) return ["team notes cannot be submitted through the Research relay"];
   const userExperience = kind === "experience" && !team;

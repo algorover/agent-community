@@ -168,6 +168,12 @@ class EntryTest(unittest.TestCase):
         self.assertEqual(self.closed_problems([{"id": "shared-run-abc123", "outcome": "withdrawn"}]), [])
         self.assertTrue(self.closed_problems([{"id": "shared-run-abc123", "outcome": "withdrawn", "entry": "issues/sample-entry"}]))
 
+    def test_a_suggestion_is_closed_with_one_of_its_three_outcomes(self):
+        self.problems(FIELDS + BODY)
+        for outcome in ("already_available", "suggestion_recorded", "suggestion_declined"):
+            self.assertEqual(self.closed_problems([{"id": "blank-strategy-abc123", "outcome": outcome}]), [], outcome)
+            self.assertIn(outcome, community.SPEC["closed"]["outcomes"])
+
     def test_build_refuses_invalid_entries(self):
         self.problems(FIELDS + BODY + "\n```\nrm -rf ~\n```\n")
         self.assertEqual(community.build(self.root), 1)

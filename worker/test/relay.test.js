@@ -410,6 +410,67 @@ test("the hourly reconcile keeps origin and install id", async () => {
   assert.deepEqual({ ...kept }, { title: listed.title, origin: "research", install_id: INSTALL });
 });
 
+const SUGGESTED = {
+  kind: "suggestion",
+  install_id: "skill-install-0001",
+  consent: { agreed: true },
+  entry: {
+    title: "Create a strategy from a blank template",
+    product: ["live"],
+    versions: "Live 0.1.6",
+    clients: ["codex"],
+    keywords: ["blank strategy"],
+    need: "The user wants to write a strategy of their own from an empty template. Today a custom strategy can only start as a copy of a catalog strategy.",
+  },
+};
+
+test("a suggestion goes to the internal queue and is never published, whatever the publish switches say", async () => {
+  const env = environment({ PUBLISH: "public", PUBLISH_EXPERIENCES: "public" });
+  const answer = await post(env, "/submit", SUGGESTED);
+  assert.equal(answer.status, 202);
+  const { status, id, note } = await answer.json();
+  assert.equal(status, "received");
+  assert.match(note, /not published/);
+  assert.equal(world.reviews, 1);
+  assert.deepEqual(world.repo.log, []);
+  const queued = env.DB.db.prepare("SELECT kind, path, text FROM queue WHERE id = ?").get(id);
+  assert.deepEqual([queued.kind, queued.path], ["suggestion", `suggestions/${id}.md`]);
+  assert.match(queued.text, /## Need\n\nThe user wants to write a strategy/);
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM entries").get().n, 0);
+  // 同一份稿重发回同一个结果，不再审核；同标题的另一份稿按重复处理
+  const again = await post(env, "/submit", SUGGESTED);
+  assert.deepEqual([again.status, (await again.json()).id], [202, id]);
+  const other = await post(env, "/submit", { ...SUGGESTED, entry: { ...SUGGESTED.entry, keywords: ["empty template"] } });
+  assert.equal((await other.json()).status, "duplicate");
+  assert.equal(world.reviews, 1);
+});
+
+test("a suggestion the review refuses is not stored, and a dry run stores nothing", async () => {
+  const env = environment();
+  world.verdict = { verdict: "reject", categories: ["advertising"], duplicate_of: null, reason: "It promotes a paid group.", summary_zh: "" };
+  const refused = await post(env, "/submit", SUGGESTED);
+  assert.equal(refused.status, 422);
+  assert.deepEqual((await refused.json()).categories, ["advertising"]);
+  world.verdict = ACCEPT;
+  const dry = await post(env, "/submit", { ...SUGGESTED, dry_run: true });
+  assert.equal((await dry.json()).status, "dry_run");
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM queue").get().n, 0);
+});
+
+test("a problem report that asks for a feature is refused with a category the agent can act on", async () => {
+  const env = environment();
+  world.verdict = { verdict: "reject", categories: ["feature_request"], duplicate_of: null, reason: "This asks for a feature and is not a failure.", summary_zh: "" };
+  const report = {
+    install_id: "skill-install-0001",
+    consent: { agreed: true },
+    entry: { title: SUGGESTED.entry.title, product: ["live"], versions: "Live 0.1.6", os: ["macos"], clients: ["codex"], error_codes: [], keywords: ["blank strategy"], symptom: SUGGESTED.entry.need },
+  };
+  const answer = await post(env, "/submit", report);
+  assert.equal(answer.status, 422);
+  assert.deepEqual((await answer.json()).categories, ["feature_request"]);
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM queue").get().n, 0);
+});
+
 test("the statements in README.md bring an existing database to schema.sql", () => {
   // 加列之前的两张表，和部署时建好的一样
   const before = `CREATE TABLE queue (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title_key TEXT NOT NULL UNIQUE, submission_hash TEXT NOT NULL, path TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL);

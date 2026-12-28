@@ -3,7 +3,10 @@ import spec from "../../schema/entries.json" with { type: "json" };
 
 export const HEADINGS = spec.records.issues.headings;
 // 投稿的 kind 对应仓库里的文件夹
-export const FOLDERS = { issue: "issues", experience: "experiences" };
+export const FOLDERS = { issue: "issues", experience: "experiences", suggestion: "suggestions" };
+// 功能建议只进内部队列，仓库里没有 suggestions 文件夹，小标题不放进 schema/entries.json
+export const SUGGESTION_HEADINGS = ["Need", "Workaround"];
+const NO_WORKAROUND = "None given.";
 const PENDING_CAUSE = "Not known yet. This report is waiting for an official answer.";
 const PENDING_FIX = "No verified fix yet. This report is waiting for an official answer.";
 
@@ -37,6 +40,22 @@ export function compose(entry, id, day) {
     updated: day,
   };
   return render(meta, HEADINGS, [entry.symptom, PENDING_CAUSE, PENDING_FIX]);
+}
+
+// 功能建议：给团队看的一条记录，写用户想做什么、现在怎么凑合
+export function composeSuggestion(entry, id, day) {
+  const meta = {
+    id,
+    title: entry.title,
+    product: entry.product,
+    versions: entry.versions,
+    clients: entry.clients,
+    keywords: entry.keywords,
+    source: "user",
+    status: "suggested",
+    updated: day,
+  };
+  return render(meta, SUGGESTION_HEADINGS, [entry.need, entry.workaround ?? NO_WORKAROUND]);
 }
 
 // 用户经验标为用户自述。只有 Research 中转的稿件可带 strategy_ref 和 result_source。

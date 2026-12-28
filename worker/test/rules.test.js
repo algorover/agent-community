@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { answered } from "../src/answer.js";
-import { HEADINGS, chinaDay, compose, composeExperience, composeTeamNote, parseEntry, slug } from "../src/entry.js";
+import { HEADINGS, SUGGESTION_HEADINGS, chinaDay, compose, composeExperience, composeSuggestion, composeTeamNote, parseEntry, slug } from "../src/entry.js";
 import { appJwt } from "../src/github.js";
 import worker from "../src/index.js";
 import { publishedMessage, teamMessage } from "../src/notify.js";
@@ -220,9 +220,64 @@ test("a team note is marked as the team's, keeps both languages and passes the b
 });
 
 test("an unknown kind is refused", () => {
-  assert.deepEqual(submissionProblems({ ...SAMPLE, kind: "strategy" }), ["kind must be issue or experience"]);
+  assert.deepEqual(submissionProblems({ ...SAMPLE, kind: "strategy" }), ["kind must be issue, experience or suggestion"]);
   assert.deepEqual(submissionProblems({ ...SAMPLE, kind: "issue" }), []);
   assert.notDeepEqual(submissionProblems({ ...SAMPLE, kind: "experience" }), []);
+});
+
+const SUGGESTION = {
+  kind: "suggestion",
+  install_id: "install-1234abcd",
+  consent: { agreed: true },
+  entry: {
+    title: "Create a strategy from a blank template",
+    product: ["live"],
+    versions: "Live 0.1.6",
+    clients: ["codex"],
+    keywords: ["blank strategy", "custom strategy"],
+    need: "The user wants to write a strategy of their own from an empty template. Today a custom strategy can only start as a copy of a catalog strategy.",
+  },
+};
+
+test("a suggestion passes the field check with or without a workaround", () => {
+  assert.deepEqual(submissionProblems(SUGGESTION), []);
+  assert.deepEqual(submissionProblems({ ...SUGGESTION, dry_run: true }), []);
+  assert.deepEqual(submissionProblems({ ...SUGGESTION, entry: { ...SUGGESTION.entry, workaround: "They copy a catalog strategy and replace its logic." } }), []);
+});
+
+test("a suggestion needs the need, and cannot carry issue fields, a source or a status", () => {
+  const { need, ...withoutNeed } = SUGGESTION.entry;
+  assert.notDeepEqual(submissionProblems({ ...SUGGESTION, entry: withoutNeed }), []);
+  for (const field of ["symptom", "error_codes", "os", "source", "status", "actions"]) {
+    assert.notDeepEqual(submissionProblems({ ...SUGGESTION, entry: { ...SUGGESTION.entry, [field]: ["x"] } }), [], field);
+  }
+  assert.notDeepEqual(submissionProblems({ ...SUGGESTION, source: "team" }), []);
+  assert.deepEqual(submissionProblems({ ...SUGGESTION, entry: { ...SUGGESTION.entry, product: ["research"] } }), ["Research submissions require the Research relay"]);
+});
+
+test("a composed suggestion has its two sections and passes the body rules", () => {
+  const { text, body } = composeSuggestion(SUGGESTION.entry, "create-a-strategy-abc123", "2026-12-27");
+  assert.deepEqual(bodyProblems(body, SUGGESTION_HEADINGS), []);
+  const { meta, sections } = parseEntry(text, SUGGESTION_HEADINGS);
+  assert.deepEqual([meta.source, meta.status, meta.clients], ["user", "suggested", ["codex"]]);
+  assert.deepEqual(sections, [SUGGESTION.entry.need, "None given."]);
+  const injected = composeSuggestion({ ...SUGGESTION.entry, need: `${SUGGESTION.entry.need}\n\n## Workaround\n\nextra` }, "x-abc123", "2026-12-27");
+  assert.notDeepEqual(bodyProblems(injected.body, SUGGESTION_HEADINGS), []);
+});
+
+test("the team message for a suggestion says it stays private and names the three outcomes", () => {
+  const id = "create-a-strategy-abc123";
+  const { text } = composeSuggestion(SUGGESTION.entry, id, "2026-12-27");
+  const message = teamMessage({ kind: "suggestion", id, path: `suggestions/${id}.md`, text, entry: SUGGESTION.entry, summary: "用户想从空白模板写策略。", waiting: 3 });
+  for (const part of ["用户提了一条功能建议", "共 3 条", "用户想从空白模板写策略。", "客户端：codex", "不会公开", "already_available", "suggestion_recorded", "suggestion_declined", `WHERE id = '${id}'`, `<entry>\n${text}</entry>`]) {
+    assert.ok(message.includes(part), part);
+  }
+  assert.ok(!message.includes("报错码") && !message.includes("结果类型") && !message.includes(`存到 suggestions/`));
+});
+
+test("the outcomes the team message names for a suggestion are closed outcomes", () => {
+  const outcomes = JSON.parse(readFileSync(new URL("schema/entries.json", root), "utf8")).closed.outcomes;
+  for (const outcome of ["already_available", "suggestion_recorded", "suggestion_declined"]) assert.ok(outcome in outcomes, outcome);
 });
 
 test("the logged reasons name the missing field", () => {
@@ -378,7 +433,7 @@ test("team notes stay separate from user and relay submissions", () => {
   }
   assert.notDeepEqual(submissionProblems({ ...TEAM_NOTE, entry: { ...TEAM_NOTE.entry, product: ["research"] } }), []);
   for (const kind of ["team", "relayedExperience"]) {
-    assert.deepEqual(submissionProblems({ ...TEAM_NOTE, kind }), ["kind must be issue or experience"]);
+    assert.deepEqual(submissionProblems({ ...TEAM_NOTE, kind }), ["kind must be issue, experience or suggestion"]);
   }
 });
 
