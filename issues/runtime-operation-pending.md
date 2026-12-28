@@ -1,7 +1,7 @@
 ---
 id: runtime-operation-pending
 title: "Runtime call reports runtime_operation_pending"
-product: [live, research]
+product: [live]
 versions: "All plugin versions"
 os: [any]
 clients: [any]

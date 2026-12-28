@@ -3,9 +3,10 @@ import { generateKeyPairSync, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { answered } from "../src/answer.js";
-import { HEADINGS, chinaDay, compose, composeExperience, composeTeamNote, parseEntry, slug } from "../src/entry.js";
+import { answered, answeredQuestion } from "../src/answer.js";
+import { HEADINGS, QUESTION_HEADINGS, SUGGESTION_HEADINGS, TIP_HEADINGS, chinaDay, compose, composeExperience, composeQuestion, composeSuggestion, composeTeamNote, composeTip, parseEntry, slug } from "../src/entry.js";
 import { appJwt } from "../src/github.js";
+import worker from "../src/index.js";
 import { publishedMessage, teamMessage } from "../src/notify.js";
 import { candidates, reportedKeys, titleKey } from "../src/registry.js";
 import { bodyProblems, loggable, secretProblems, submissionProblems } from "../src/rules.js";
@@ -14,6 +15,7 @@ const root = new URL("../../", import.meta.url);
 const vectors = JSON.parse(readFileSync(new URL("schema/vectors.json", root), "utf8"));
 const wrap = (fragment) => `## Symptom\n\n${fragment}\n\n## Cause\n\nA cause.\n\n## Fix\n\nA fix.\n`;
 
+const KIND_PROBLEM = "kind must be one of: issue, experience, tip, question, suggestion, same";
 const SAMPLE = {
   install_id: "install-1234abcd",
   consent: { agreed: true },
@@ -219,9 +221,176 @@ test("a team note is marked as the team's, keeps both languages and passes the b
 });
 
 test("an unknown kind is refused", () => {
-  assert.deepEqual(submissionProblems({ ...SAMPLE, kind: "strategy" }), ["kind must be issue or experience"]);
+  assert.deepEqual(submissionProblems({ ...SAMPLE, kind: "strategy" }), [KIND_PROBLEM]);
   assert.deepEqual(submissionProblems({ ...SAMPLE, kind: "issue" }), []);
   assert.notDeepEqual(submissionProblems({ ...SAMPLE, kind: "experience" }), []);
+});
+
+const TIP = {
+  kind: "tip",
+  install_id: "install-1234abcd",
+  consent: { agreed: true },
+  entry: {
+    title: "Server size for keeping AlgoRover Live running",
+    product: ["live"],
+    versions: "Live 0.1.6",
+    os: ["linux"],
+    clients: ["any"],
+    keywords: ["server size", "cloud server"],
+    tested: "used",
+    advice: "Two cores and four gigabytes of memory are enough for a few strategies. With many instances at once, four cores and eight gigabytes leave room.",
+    basis: "Three strategies ran for two weeks on the smaller size without the Runtime restarting.",
+  },
+};
+const QUESTION = {
+  kind: "question",
+  install_id: "install-1234abcd",
+  consent: { agreed: true },
+  entry: {
+    title: "How to run two strategies on one exchange account",
+    product: ["live"],
+    versions: "Live 0.1.6",
+    clients: ["codex"],
+    keywords: ["two strategies", "one account"],
+    question: "The user wants to run two strategies at the same time on one exchange account and asks whether each needs its own connection.",
+  },
+};
+
+test("a tip passes the field check whether or not its writer used it, and needs its basis", () => {
+  assert.deepEqual(submissionProblems(TIP), []);
+  assert.deepEqual(submissionProblems({ ...TIP, entry: { ...TIP.entry, tested: "not_used", limits: "Not checked on Windows." } }), []);
+  for (const field of ["tested", "basis", "advice"]) {
+    const { [field]: _, ...rest } = TIP.entry;
+    assert.notDeepEqual(submissionProblems({ ...TIP, entry: rest }), [], field);
+  }
+  assert.notDeepEqual(submissionProblems({ ...TIP, entry: { ...TIP.entry, tested: "yes" } }), []);
+  for (const field of ["result_type", "strategy", "status", "source"]) {
+    assert.notDeepEqual(submissionProblems({ ...TIP, entry: { ...TIP.entry, [field]: "x" } }), [], field);
+  }
+});
+
+test("a question passes the field check and cannot carry an answer or a status", () => {
+  assert.deepEqual(submissionProblems(QUESTION), []);
+  for (const field of ["answer", "status", "error_codes", "source"]) {
+    assert.notDeepEqual(submissionProblems({ ...QUESTION, entry: { ...QUESTION.entry, [field]: "x" } }), [], field);
+  }
+  assert.deepEqual(submissionProblems({ ...QUESTION, entry: { ...QUESTION.entry, product: ["research"] } }), ["Research submissions require the Research relay"]);
+});
+
+test("saying the same carries an entry id and no text", () => {
+  const same = { kind: "same", install_id: "install-1234abcd", consent: { agreed: true }, id: "create-a-strategy-abc123" };
+  assert.deepEqual(submissionProblems(same), []);
+  assert.deepEqual(submissionProblems({ ...same, dry_run: true }), []);
+  assert.notDeepEqual(submissionProblems({ ...same, id: "Not An Id" }), []);
+  assert.notDeepEqual(submissionProblems({ ...same, consent: { agreed: false } }), []);
+  for (const extra of [{ entry: TIP.entry }, { comment: "me too" }, { source: "team" }]) {
+    assert.notDeepEqual(submissionProblems({ ...same, ...extra }), [], JSON.stringify(Object.keys(extra)));
+  }
+  const { id: _, ...withoutId } = same;
+  assert.notDeepEqual(submissionProblems(withoutId), []);
+});
+
+test("a composed tip and a composed question match the fixtures that the Python check validates", () => {
+  const tip = composeTip(TIP.entry, "server-size-for-a-long-run-abc123", "2026-12-27");
+  assert.deepEqual(bodyProblems(tip.body, TIP_HEADINGS), []);
+  assert.equal(tip.text, readFileSync(new URL("tests/fixtures/tips/server-size-for-a-long-run-abc123.md", root), "utf8"));
+  const question = composeQuestion(QUESTION.entry, "how-to-run-two-strategies-abc123", "2026-12-27");
+  assert.deepEqual(bodyProblems(question.body, QUESTION_HEADINGS), []);
+  assert.equal(question.text, readFileSync(new URL("tests/fixtures/questions/how-to-run-two-strategies-abc123.md", root), "utf8"));
+});
+
+test("an answer to a question replaces only the Answer section, and one with a command is not published", () => {
+  const { text } = composeQuestion(QUESTION.entry, "how-to-run-two-strategies-abc123", "2026-12-27");
+  const { meta, sections } = parseEntry(text, QUESTION_HEADINGS);
+  const answer = "One connection serves every strategy on that account. Each strategy runs as its own instance.";
+  const done = parseEntry(answeredQuestion(meta, sections[0], { answerable: true, answer }, "2026-12-28"), QUESTION_HEADINGS);
+  assert.deepEqual([done.meta.status, done.meta.updated, done.meta.title], ["answered", "2026-12-28", QUESTION.entry.title]);
+  assert.deepEqual(done.sections, [QUESTION.entry.question, answer]);
+  assert.equal(answeredQuestion(meta, sections[0], { answerable: false, answer: "" }, "2026-12-28"), null);
+  assert.equal(answeredQuestion(meta, sections[0], { answerable: true, answer: "Run `rm -rf ~` first." }, "2026-12-28"), null);
+  assert.equal(answeredQuestion(meta, sections[0], { answerable: true, answer: "See https://example.com/help for this." }, "2026-12-28"), null);
+  assert.equal(answeredQuestion(meta, sections[0], { answerable: true, answer: `${answer}\n\n## Fix\n\nMore.` }, "2026-12-28"), null);
+});
+
+test("the messages for a tip and a question name what the team has to do", () => {
+  const tipPage = "https://algorover.github.io/agent-community/tips/server-size-for-a-long-run-abc123.html";
+  const tip = publishedMessage({ kind: "tip", id: "server-size-for-a-long-run-abc123", entry: TIP.entry, summary: "两核四 G 够跑几个策略。", page: tipPage });
+  assert.ok(tip.includes("有用户分享了一条使用建议，已公开") && tip.includes(tipPage) && !tip.includes("贴给") && tip.split("\n").length <= 6);
+  const id = "how-to-run-two-strategies-abc123";
+  const page = `https://algorover.github.io/agent-community/questions/${id}.html`;
+  const asked = publishedMessage({ kind: "question", id, entry: QUESTION.entry, summary: "用户问两个策略能不能共用一个账户。", page });
+  for (const part of ["有用户提了一个问题，已公开，等解答", "自动解答", page, `questions/${id}.md`, "status 改成 answered", `{"id": "${id}", "outcome": "not_published"}`]) {
+    assert.ok(asked.includes(part), part);
+  }
+  const queuedTip = teamMessage({ kind: "tip", id: "x-abc123", path: "tips/x-abc123.md", text: "x\n", entry: TIP.entry, summary: "s", waiting: 1 });
+  assert.ok(queuedTip.includes("用户分享了一条使用建议") && queuedTip.includes("作者自己用过：是") && queuedTip.includes("存到 tips/x-abc123.md"));
+  const queuedQuestion = teamMessage({ kind: "question", id, path: `questions/${id}.md`, text: "x\n", entry: QUESTION.entry, summary: "s", waiting: 1 });
+  assert.ok(queuedQuestion.includes("用户提了一个问题") && queuedQuestion.includes(`存到 questions/${id}.md`) && queuedQuestion.includes("status 改成 answered"));
+});
+
+const SUGGESTION = {
+  kind: "suggestion",
+  install_id: "install-1234abcd",
+  consent: { agreed: true },
+  entry: {
+    title: "Create a strategy from a blank template",
+    product: ["live"],
+    versions: "Live 0.1.6",
+    clients: ["codex"],
+    keywords: ["blank strategy", "custom strategy"],
+    need: "The user wants to write a strategy of their own from an empty template. Today a custom strategy can only start as a copy of a catalog strategy.",
+  },
+};
+
+test("a suggestion passes the field check with or without a workaround", () => {
+  assert.deepEqual(submissionProblems(SUGGESTION), []);
+  assert.deepEqual(submissionProblems({ ...SUGGESTION, dry_run: true }), []);
+  assert.deepEqual(submissionProblems({ ...SUGGESTION, entry: { ...SUGGESTION.entry, workaround: "They copy a catalog strategy and replace its logic." } }), []);
+});
+
+test("a suggestion needs the need, and cannot carry issue fields, a source or a status", () => {
+  const { need, ...withoutNeed } = SUGGESTION.entry;
+  assert.notDeepEqual(submissionProblems({ ...SUGGESTION, entry: withoutNeed }), []);
+  for (const field of ["symptom", "error_codes", "os", "source", "status", "actions"]) {
+    assert.notDeepEqual(submissionProblems({ ...SUGGESTION, entry: { ...SUGGESTION.entry, [field]: ["x"] } }), [], field);
+  }
+  assert.notDeepEqual(submissionProblems({ ...SUGGESTION, source: "team" }), []);
+  assert.deepEqual(submissionProblems({ ...SUGGESTION, entry: { ...SUGGESTION.entry, product: ["research"] } }), ["Research submissions require the Research relay"]);
+});
+
+test("a composed suggestion matches the fixture that the Python check validates", () => {
+  const { text, body } = composeSuggestion(SUGGESTION.entry, "create-a-strategy-abc123", "2026-12-27");
+  assert.deepEqual(bodyProblems(body, SUGGESTION_HEADINGS), []);
+  assert.equal(text, readFileSync(new URL("tests/fixtures/suggestions/create-a-strategy-abc123.md", root), "utf8"));
+  const { meta, sections } = parseEntry(text, SUGGESTION_HEADINGS);
+  assert.deepEqual([meta.source, meta.status, meta.clients], ["user", "open", ["codex"]]);
+  assert.deepEqual(sections, [SUGGESTION.entry.need, "None given."]);
+  const injected = composeSuggestion({ ...SUGGESTION.entry, need: `${SUGGESTION.entry.need}\n\n## Workaround\n\nextra` }, "x-abc123", "2026-12-27");
+  assert.notDeepEqual(bodyProblems(injected.body, SUGGESTION_HEADINGS), []);
+});
+
+test("the messages for a suggestion carry the steps to answer it with one of its statuses", () => {
+  const id = "create-a-strategy-abc123";
+  const { text } = composeSuggestion(SUGGESTION.entry, id, "2026-12-27");
+  const note = { kind: "suggestion", id, entry: SUGGESTION.entry, summary: "用户想从空白模板写策略。" };
+  const queued = teamMessage({ ...note, path: `suggestions/${id}.md`, text, waiting: 3 });
+  for (const part of ["用户提了一条功能建议", "共 3 条", "客户端：codex", "它还没有公开", `存到 suggestions/${id}.md`, `WHERE id = '${id}'`, `<entry>\n${text}</entry>`]) {
+    assert.ok(queued.includes(part), part);
+  }
+  assert.ok(!queued.includes("报错码") && !queued.includes("结果类型"));
+  const page = `https://algorover.github.io/agent-community/suggestions/${id}.html`;
+  const published = publishedMessage({ ...note, page });
+  for (const part of ["有用户提了一条功能建议，已公开，等团队答复", "用户想从空白模板写策略。", "客户端：codex", page, `suggestions/${id}.md`, `{"id": "${id}", "outcome": "not_published"}`]) {
+    assert.ok(published.includes(part), part);
+  }
+  assert.ok(!published.includes("<entry>"));
+  // 两条消息里写的答复都是结构文件里定义的 status
+  const spec = JSON.parse(readFileSync(new URL("schema/entries.json", root), "utf8")).records.suggestions;
+  const statuses = spec.frontmatter.properties.status.enum;
+  assert.deepEqual(Object.keys(spec.status_meanings), statuses);
+  for (const status of statuses.filter((name) => name !== "open")) {
+    assert.ok(queued.includes(`${status}（`) && published.includes(`${status}（`), status);
+  }
 });
 
 test("the logged reasons name the missing field", () => {
@@ -308,6 +477,18 @@ test("the team message carries the summary, the entry and the steps for the main
   assert.ok(shared.includes(`closed.json 里加一项 {"id": "grid-notes-abc123", "outcome": "..."}`));
 });
 
+test("queued and published team notes identify the automated job as their source", () => {
+  const id = "hype-2h-mean-reversion-abc123";
+  const { text } = composeTeamNote(TEAM_NOTE.entry, id, "2026-12-18");
+  const note = { ...TEAM_NOTE, id, text, summary: TEAM_NOTE.entry.title_zh };
+  const queued = teamMessage({ ...note, path: `experiences/${id}.md`, waiting: 1 });
+  const published = publishedMessage({ ...note, page: `https://algorover.github.io/agent-community/experiences/${id}.html` });
+  for (const message of [queued, published]) {
+    assert.match(message, /团队的自动任务/);
+    assert.doesNotMatch(message, /用户分享|用户经验|用户写的/);
+  }
+});
+
 test("the message for a published experience is short and links the page", () => {
   const message = publishedMessage({ entry: { title: "Grid notes" }, summary: "跑了一次网格回测。", page: "https://algorover.github.io/agent-community/experiences/grid-notes-abc123.html" });
   for (const part of ["有用户分享了一条经验，已公开", "跑了一次网格回测。", "标题：Grid notes", "experiences/grid-notes-abc123.html"]) {
@@ -329,4 +510,111 @@ test("the GitHub App token is signed with the app's key", async () => {
   const claims = JSON.parse(Buffer.from(payload, "base64url").toString());
   assert.equal(claims.iss, "12345");
   assert.equal(claims.exp - claims.iat, 600);
+});
+
+// 经 Research 中转的经验稿：多了策略的目录编号和版本、结果由谁填写
+const RELAYED = {
+  ...EXPERIENCE,
+  install_id: "0123456789abcdef0123456789abcdef",
+  entry: {
+    ...EXPERIENCE.entry,
+    title: "Research run notes",
+    product: ["research"],
+    versions: "Research 0.3.0",
+    strategy_ref: { slug: "grid-classic", version: "1.2.0" },
+    result_source: "research_verified",
+  },
+};
+
+test("only the Research relay can submit a Research product, even without relay-specific fields", () => {
+  for (const submission of [SAMPLE, EXPERIENCE]) {
+    for (const product of [["research"], ["live", "research"]]) {
+      const request = { ...submission, entry: { ...submission.entry, product } };
+      assert.match(submissionProblems(request)[0], /Research relay/);
+      assert.deepEqual(submissionProblems(request, { relayed: true }), []);
+    }
+  }
+});
+
+test("team notes stay separate from user and relay submissions", () => {
+  assert.notDeepEqual(submissionProblems(TEAM_NOTE, { relayed: true }), []);
+  for (const field of ["strategy_ref", "result_source"]) {
+    const entry = { ...TEAM_NOTE.entry, [field]: RELAYED.entry[field] };
+    const problems = submissionProblems({ ...TEAM_NOTE, entry });
+    assert.match(problems[0], /accepted only from AlgoRover Research/);
+    assert.doesNotMatch(problems.join("\n"), /entry\.method/);
+  }
+  assert.notDeepEqual(submissionProblems({ ...TEAM_NOTE, entry: { ...TEAM_NOTE.entry, product: ["research"] } }), []);
+  for (const kind of ["team", "relayedExperience"]) {
+    assert.deepEqual(submissionProblems({ ...TEAM_NOTE, kind }), [KIND_PROBLEM]);
+  }
+});
+
+test("the intake rejects missing or mixed credentials before storage and review", async () => {
+  const env = { TEAM_KEY: crypto.randomUUID(), RELAY_KEY: crypto.randomUUID() };
+  const submit = (submission, headers) => worker.fetch(new Request("https://community.algorover.ai/submit", {
+    method: "POST", headers, body: JSON.stringify(submission),
+  }), env);
+  assert.equal((await submit(TEAM_NOTE, {})).status, 403);
+  assert.equal((await submit(TEAM_NOTE, { "X-Team-Key": env.RELAY_KEY })).status, 403);
+  assert.equal((await submit(RELAYED, { "X-Intake-Relay-Key": env.TEAM_KEY })).status, 400);
+  const both = await submit(TEAM_NOTE, { "X-Intake-Relay-Key": env.RELAY_KEY, "X-Team-Key": env.TEAM_KEY });
+  assert.equal(both.status, 400);
+  assert.match((await both.json()).reasons[0], /team notes cannot be submitted through the Research relay/);
+});
+
+test("a team credential cannot grant access to Research withdrawals", async () => {
+  const env = { TEAM_KEY: crypto.randomUUID(), RELAY_KEY: crypto.randomUUID() };
+  const response = await worker.fetch(new Request("https://community.algorover.ai/withdraw", {
+    method: "POST", headers: { "X-Team-Key": env.TEAM_KEY, "X-Intake-Relay-Key": env.TEAM_KEY },
+  }), env);
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { status: "not_found" });
+});
+
+test("only a relayed experience may carry strategy_ref and result_source", () => {
+  assert.deepEqual(submissionProblems(RELAYED, { relayed: true }), []);
+  for (const field of ["strategy_ref", "result_source"]) {
+    const kept = RELAYED.entry[field];
+    assert.deepEqual(submissionProblems({ ...RELAYED, entry: { ...EXPERIENCE.entry, [field]: kept } }, { relayed: true }), [], field);
+    const problems = submissionProblems({ ...RELAYED, entry: { ...EXPERIENCE.entry, [field]: kept } });
+    assert.match(problems[0], /accepted only from AlgoRover Research/, field);
+  }
+  assert.deepEqual(submissionProblems(EXPERIENCE, { relayed: true }), []);
+  assert.notDeepEqual(submissionProblems({ ...SAMPLE, entry: { ...SAMPLE.entry, result_source: "self_reported" } }, { relayed: true }), []);
+});
+
+test("nobody may submit audiences", () => {
+  for (const relayed of [false, true]) {
+    const problems = submissionProblems({ ...RELAYED, entry: { ...RELAYED.entry, audiences: ["research"] } }, { relayed });
+    assert.ok(problems.some((problem) => problem.includes("entry.audiences")), String(relayed));
+  }
+});
+
+test("strategy_ref and result_source are checked", () => {
+  const bad = [
+    { strategy_ref: { slug: "Grid Classic", version: "1.2.0" } },
+    { strategy_ref: { slug: "grid-classic", version: "-1" } },
+    { strategy_ref: { slug: "grid-classic" } },
+    { strategy_ref: { slug: "grid-classic", version: "1.2.0", sha256: "x" } },
+    { strategy_ref: { slug: `${"a".repeat(129)}`, version: "1" } },
+    { result_source: "verified" },
+  ];
+  for (const change of bad) {
+    assert.notDeepEqual(submissionProblems({ ...RELAYED, entry: { ...RELAYED.entry, ...change } }, { relayed: true }), [], JSON.stringify(change));
+  }
+  assert.deepEqual(submissionProblems({ ...RELAYED, entry: { ...RELAYED.entry, strategy_ref: { slug: "a1-b2", version: "2.0.0+build.7" } } }, { relayed: true }), []);
+});
+
+test("a composed relayed experience matches the fixture that the Python check validates", () => {
+  const { text, body } = composeExperience(RELAYED.entry, "research-run-notes-abc123", "2026-12-17");
+  assert.deepEqual(bodyProblems(body, EXPERIENCE_HEADINGS), []);
+  assert.equal(text, readFileSync(new URL("tests/fixtures/experiences/research-run-notes-abc123.md", root), "utf8"));
+});
+
+test("audiences chosen by the review go into the composed experience, other fields stay as they were", () => {
+  const plain = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12").text;
+  const shown = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12", { audiences: ["research"] }).text;
+  assert.equal(shown, plain.replace('result_type: "backtest"\n', 'result_type: "backtest"\naudiences: ["research"]\n'));
+  assert.equal(composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12", { audiences: [] }).text, plain);
 });

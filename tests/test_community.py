@@ -163,6 +163,72 @@ class EntryTest(unittest.TestCase):
         self.assertTrue(self.closed_problems([{"id": "vague-report-def456", "outcome": "unclear"}, {"id": "vague-report-def456", "outcome": "not_algorover"}]))
         self.assertEqual(community.build(self.root), 1)
 
+    def test_withdrawn_is_a_closed_outcome(self):
+        self.problems(FIELDS + BODY)
+        self.assertEqual(self.closed_problems([{"id": "shared-run-abc123", "outcome": "withdrawn"}]), [])
+        self.assertTrue(self.closed_problems([{"id": "shared-run-abc123", "outcome": "withdrawn", "entry": "issues/sample-entry"}]))
+
+    def test_a_suggestion_is_listed_apart_with_its_status_and_notice(self):
+        fixture = (ROOT / "tests/fixtures/suggestions/create-a-strategy-abc123.md").read_text(encoding="utf-8")
+        (self.root / "suggestions").mkdir()
+        path = self.root / "suggestions" / "create-a-strategy-abc123.md"
+        path.write_text(fixture.replace('status: "open"', 'status: "recorded"'), encoding="utf-8")
+        self.problems(FIELDS + BODY)
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        index = json.loads((site / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual([(entry["id"], entry["status"]) for entry in index["suggestions"]], [("create-a-strategy-abc123", "recorded")])
+        self.assertEqual(index["counts"]["suggestions"], 1)
+        self.assertEqual([entry["id"] for entry in index["entries"]], ["sample-entry"])
+        spec = community.SPEC["records"]["suggestions"]
+        self.assertEqual(index["suggestion_statuses"], spec["status_meanings"])
+        self.assertEqual(list(spec["status_meanings"]), spec["frontmatter"]["properties"]["status"]["enum"])
+        self.assertIn("not a commitment by AlgoRover", (site / "suggestions" / "create-a-strategy-abc123.html").read_text(encoding="utf-8"))
+        self.assertIn("## Suggestions", (site / "llms.txt").read_text(encoding="utf-8"))
+        for change in ('status: "recorded"', 'status: "planned"'), ('source: "user"', 'source: "official"'), ("## Workaround", "## Fix"):
+            path.write_text(fixture.replace('status: "open"', 'status: "recorded"').replace(*change), encoding="utf-8")
+            self.assertTrue(community.read(self.root, Path("suggestions/create-a-strategy-abc123.md"))["problems"], change)
+
+    def test_tips_and_questions_are_listed_apart_with_their_notices(self):
+        for kind, name in ("tips", "server-size-for-a-long-run-abc123"), ("questions", "how-to-run-two-strategies-abc123"):
+            (self.root / kind).mkdir()
+            shutil.copy(ROOT / "tests/fixtures" / kind / f"{name}.md", self.root / kind / f"{name}.md")
+        self.problems(FIELDS + BODY)
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        index = json.loads((site / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual([(entry["id"], entry["tested"]) for entry in index["tips"]], [("server-size-for-a-long-run-abc123", "used")])
+        self.assertEqual([(entry["id"], entry["status"]) for entry in index["questions"]], [("how-to-run-two-strategies-abc123", "awaiting_official_answer")])
+        self.assertEqual((index["counts"]["tips"], index["counts"]["questions"], index["counts"]["issues"]), (1, 1, 1))
+        self.assertEqual(index["counts_url"], community.SPEC["site"]["counts_url"])
+        self.assertIn("not an official recommendation", index["tips_notice"])
+        page = (site / "tips" / "server-size-for-a-long-run-abc123.html").read_text(encoding="utf-8")
+        self.assertIn("AlgoRover has not verified it", page)
+        self.assertIn("<dt>Tried by the writer</dt><dd>used</dd>", page)
+        text = (site / "llms.txt").read_text(encoding="utf-8")
+        self.assertIn("## Tips", text)
+        self.assertIn("## Questions", text)
+        # 提问的状态和使用建议的 tested 只有固定的几个值；提问的解答里同样不能有命令
+        question = self.root / "questions" / "how-to-run-two-strategies-abc123.md"
+        asked = question.read_text(encoding="utf-8")
+        for change in ("awaiting_official_answer", "closed"), ("Not answered yet.", "Run `rm -rf ~` first."), ("## Answer", "## Fix"):
+            question.write_text(asked.replace(*change), encoding="utf-8")
+            self.assertTrue(community.read(self.root, Path("questions/how-to-run-two-strategies-abc123.md"))["problems"], change)
+        tip = self.root / "tips" / "server-size-for-a-long-run-abc123.md"
+        tip.write_text(tip.read_text(encoding="utf-8").replace('tested: "used"', 'tested: "yes"'), encoding="utf-8")
+        self.assertTrue(community.read(self.root, Path("tips/server-size-for-a-long-run-abc123.md"))["problems"])
+
+    def test_the_pending_answer_the_intake_writes_is_the_one_in_the_schema(self):
+        fixture = (ROOT / "tests/fixtures/questions/how-to-run-two-strategies-abc123.md").read_text(encoding="utf-8")
+        self.assertIn(community.SPEC["records"]["questions"]["pending_answer"], fixture)
+
+    def test_a_site_without_the_newer_kinds_still_lists_them_empty(self):
+        self.problems(FIELDS + BODY)
+        self.assertEqual(community.build(self.root), 0)
+        index = json.loads((self.root / "_site" / "index.json").read_text(encoding="utf-8"))
+        for kind in ("tips", "questions", "suggestions"):
+            self.assertEqual((index[kind], index["counts"][kind]), ([], 0), kind)
+
     def test_build_refuses_invalid_entries(self):
         self.problems(FIELDS + BODY + "\n```\nrm -rf ~\n```\n")
         self.assertEqual(community.build(self.root), 1)
@@ -183,12 +249,16 @@ class SharedRulesTest(EntryTest):
                     self.assertTrue(any(vector["problem"] in p for p in problems), problems)
 
     def test_entry_composed_by_the_intake_is_valid(self):
-        # 样例是云函数写出来的问题上报和经验分享原样，云函数的测试核对自己的输出和它们一字不差
+        # 样例是云函数写出来的问题上报、经验分享和功能建议原样，云函数的测试核对自己的输出和它们一字不差
         records = community.load(ROOT / "tests" / "fixtures")
         self.assertEqual(sorted(record["path"] for record in records), [
             "experiences/grid-run-notes-abc123.md",
+            "experiences/research-run-notes-abc123.md",
             "issues/answered-report-abc123.md",
             "issues/backtest-stops-with-sample-error-on-the-second-run-abc123.md",
+            "questions/how-to-run-two-strategies-abc123.md",
+            "suggestions/create-a-strategy-abc123.md",
+            "tips/server-size-for-a-long-run-abc123.md",
         ])
         # 两条问题样例是同一条上报解答前后的样子，标题相同
         self.assertEqual([f"{record['path']}: {p}" for record in records for p in record["problems"] if "same title" not in p], [])
@@ -299,6 +369,37 @@ class ExperienceTest(EntryTest):
         self.assertNotIn("Fix actions", page)
         self.assertIn("## Experiences", (site / "llms.txt").read_text(encoding="utf-8"))
 
+    def test_experience_from_the_relay_carries_its_fields_into_the_index_and_page(self):
+        (self.root / "experiences").mkdir()
+        relayed = EXPERIENCE.replace('strategy: "Grid"\n', 'strategy: "Grid"\nstrategy_ref: {"slug": "grid-classic", "version": "1.2.0"}\n')
+        relayed = relayed.replace("result_type: backtest\n", "result_type: backtest\nresult_source: research_verified\naudiences: [research]\n")
+        (self.root / "experiences" / "sample-experience.md").write_text(relayed, encoding="utf-8")
+        self.assertEqual(community.read(self.root, Path("experiences/sample-experience.md"))["problems"], [])
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        entry = json.loads((site / "index.json").read_text(encoding="utf-8"))["experiences"][0]
+        self.assertEqual(entry["strategy_ref"], {"slug": "grid-classic", "version": "1.2.0"})
+        self.assertEqual(entry["result_source"], "research_verified")
+        self.assertEqual(entry["audiences"], ["research"])
+        page = (site / "experiences" / "sample-experience.html").read_text(encoding="utf-8")
+        self.assertIn("<dd>grid-classic 1.2.0</dd>", page)
+        self.assertIn("<dd>research_verified</dd>", page)
+
+    def test_experience_fields_from_the_relay_are_checked(self):
+        (self.root / "experiences").mkdir()
+        for change in ('strategy_ref: {"slug": "Grid Classic", "version": "1.2.0"}\n', 'strategy_ref: {"slug": "grid-classic"}\n',
+                       'strategy_ref: {"slug": "grid-classic", "version": "-1"}\n', "result_source: verified\n", "audiences: [live]\n",
+                       "audiences: [research, research]\n"):
+            with self.subTest(change):
+                (self.root / "experiences" / "sample-experience.md").write_text(EXPERIENCE.replace("source: user\n", change + "source: user\n"), encoding="utf-8")
+                self.assertTrue(community.read(self.root, Path("experiences/sample-experience.md"))["problems"])
+
+    def test_alpaca_is_an_exchange(self):
+        (self.root / "experiences").mkdir()
+        (self.root / "experiences" / "sample-experience.md").write_text(EXPERIENCE.replace("exchanges: [binance]", "exchanges: [alpaca]"), encoding="utf-8")
+        self.assertEqual(community.read(self.root, Path("experiences/sample-experience.md"))["problems"], [])
+        self.assertEqual(self.problems(FIELDS.replace("error_codes:", "exchanges: [alpaca]\nerror_codes:") + BODY), [])
+
     def test_team_note_carries_the_team_notice_and_is_listed_apart_from_user_experiences(self):
         (self.root / "experiences").mkdir()
         (self.root / "experiences" / "sample-experience.md").write_text(TEAM_NOTE, encoding="utf-8")
@@ -395,6 +496,18 @@ class RepositoryTest(unittest.TestCase):
     def test_every_action_has_a_meaning(self):
         allowed = community.SPEC["records"]["issues"]["frontmatter"]["properties"]["actions"]["items"]["enum"]
         self.assertEqual(sorted(allowed), sorted(community.SPEC["actions"]))
+
+    def test_research_issues_say_nothing_the_listed_plugin_cannot_show(self):
+        # product 只有 research 的条目显示在上架插件目录的 Research 里：不提 Live、兑换和邀请、升级、交易所账户和密钥，
+        # 不用 deploy、live trading、order 这几个词，修复动作只用 Research 有的
+        words = re.compile(r"\b(?:live|redeem\w*|invite\w*|upgrad\w*|deploy\w*|orders?)\b|api keys?|exchange accounts?", re.IGNORECASE)
+        local = {"diagnose", "status", "start_runtime", "explain_failure", "test_credentials", "reload_plugin_session", "update_plugin"}
+        records = [record for record in community.load(ROOT) if record["path"].startswith("issues/") and record["meta"]["product"] == ["research"]]
+        self.assertGreaterEqual(len(records), 20)
+        for record in records:
+            with self.subTest(record["path"]):
+                self.assertIsNone(words.search((ROOT / record["path"]).read_text(encoding="utf-8")))
+                self.assertEqual(set(record["meta"]["actions"]) & local, set())
 
 
 if __name__ == "__main__":

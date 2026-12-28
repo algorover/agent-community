@@ -147,6 +147,112 @@ const EXPERIENCE = {
     },
   },
 };
+// 使用建议的投稿：怎么配置和使用 AlgoRover。不要求写过程，但要说明依据，以及作者自己有没有用过
+const TIP = {
+  ...SUBMISSION,
+  required: ["kind", "install_id", "consent", "entry"],
+  properties: {
+    kind: { const: "tip" },
+    install_id: SUBMISSION.properties.install_id,
+    consent: SUBMISSION.properties.consent,
+    dry_run: SUBMISSION.properties.dry_run,
+    entry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "product", "versions", "os", "clients", "keywords", "tested", "advice", "basis"],
+      properties: {
+        title: fields.title,
+        product: fields.product,
+        versions: fields.versions,
+        os: fields.os,
+        clients: fields.clients,
+        keywords: { ...fields.keywords, maxItems: 10 },
+        tested: spec.records.tips.frontmatter.properties.tested,
+        advice: { type: "string", minLength: 40, maxLength: 2000 },
+        basis: { type: "string", minLength: 20, maxLength: 1500 },
+        limits: { type: "string", minLength: 10, maxLength: 1500 },
+      },
+    },
+  },
+};
+// 提问的投稿：怎么用 AlgoRover 做某件事，没有出故障
+const QUESTION = {
+  ...SUBMISSION,
+  required: ["kind", "install_id", "consent", "entry"],
+  properties: {
+    kind: { const: "question" },
+    install_id: SUBMISSION.properties.install_id,
+    consent: SUBMISSION.properties.consent,
+    dry_run: SUBMISSION.properties.dry_run,
+    entry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "product", "versions", "clients", "keywords", "question"],
+      properties: {
+        title: fields.title,
+        product: fields.product,
+        versions: fields.versions,
+        clients: fields.clients,
+        keywords: { ...fields.keywords, maxItems: 10 },
+        question: { type: "string", minLength: 40, maxLength: 2000 },
+      },
+    },
+  },
+};
+// 「我也遇到」「我也需要」：不带任何文字，只有安装编号和已发布条目的编号
+const SAME = {
+  type: "object",
+  additionalProperties: false,
+  required: ["kind", "install_id", "consent", "id"],
+  properties: {
+    kind: { const: "same" },
+    install_id: SUBMISSION.properties.install_id,
+    consent: SUBMISSION.properties.consent,
+    dry_run: SUBMISSION.properties.dry_run,
+    id: { type: "string", maxLength: 128, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$" },
+  },
+};
+// 功能建议的投稿：用户想做而现在做不到的事，没有系统、报错码这些查问题用的字段
+const SUGGESTION = {
+  ...SUBMISSION,
+  required: ["kind", "install_id", "consent", "entry"],
+  properties: {
+    kind: { const: "suggestion" },
+    install_id: SUBMISSION.properties.install_id,
+    consent: SUBMISSION.properties.consent,
+    dry_run: SUBMISSION.properties.dry_run,
+    entry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "product", "versions", "clients", "keywords", "need"],
+      properties: {
+        title: fields.title,
+        product: fields.product,
+        versions: fields.versions,
+        clients: fields.clients,
+        keywords: { ...fields.keywords, maxItems: 10 },
+        need: { type: "string", minLength: 40, maxLength: 2000 },
+        workaround: { type: "string", minLength: 10, maxLength: 1500 },
+      },
+    },
+  },
+};
+// 只有经 Research 中转（带中转密钥）的经验稿才能带的两项：策略在目录里的编号和版本，结果由谁填写。
+// audiences 由审核决定，谁的投稿都不能带
+const RELAY_FIELDS = ["strategy_ref", "result_source"];
+const RELAY_HINT = "entry.strategy_ref and entry.result_source are accepted only from AlgoRover Research";
+const AUDIENCES_HINT = "entry.audiences is decided by the review and cannot be submitted";
+const RELAYED_EXPERIENCE = {
+  ...EXPERIENCE,
+  properties: {
+    ...EXPERIENCE.properties,
+    entry: {
+      ...EXPERIENCE.properties.entry,
+      properties: { ...EXPERIENCE.properties.entry.properties, strategy_ref: shared.strategy_ref, result_source: shared.result_source },
+    },
+  },
+};
+
 // 团队自动任务的策略介绍：带 source team，入口另外核对团队密钥。中英各三节：策略基础逻辑、参数规则、回测效果
 const note = (max) => ({ type: "string", minLength: 20, maxLength: max });
 const TEAM_NOTE = {
@@ -182,21 +288,39 @@ const TEAM_NOTE = {
 const validators = {
   issue: new Validator({ ...SUBMISSION, properties: { ...SUBMISSION.properties, kind: { const: "issue" } } }, "2020-12"),
   experience: new Validator(EXPERIENCE, "2020-12"),
+  tip: new Validator(TIP, "2020-12"),
+  question: new Validator(QUESTION, "2020-12"),
+  suggestion: new Validator(SUGGESTION, "2020-12"),
+  same: new Validator(SAME, "2020-12"),
+  relayedExperience: new Validator(RELAYED_EXPERIENCE, "2020-12"),
   team: new Validator(TEAM_NOTE, "2020-12"),
 };
 
-// 没写 kind 的投稿按问题上报处理；带 source team 的经验按团队策略介绍校验
-export function submissionProblems(submission) {
+const KINDS = ["issue", "experience", "tip", "question", "suggestion", "same"];
+
+// 没写 kind 的投稿按问题上报处理。relayed 表示请求带着正确的中转密钥
+export function submissionProblems(submission, { relayed = false } = {}) {
   const kind = submission?.kind ?? "issue";
-  if (!Object.hasOwn(validators, kind) || kind === "team") return ["kind must be issue or experience"];
-  const team = kind === "experience" && Object.hasOwn(submission, "source");
-  const result = validators[team ? "team" : kind].validate(submission);
-  if (result.valid) return [];
+  if (!KINDS.includes(kind)) return [`kind must be one of: ${KINDS.join(", ")}`];
+  const team = kind === "experience" && submission.source === "team";
+  if (team && relayed) return ["team notes cannot be submitted through the Research relay"];
+  const userExperience = kind === "experience" && !team;
+  const validator = team ? validators.team : relayed && userExperience ? validators.relayedExperience : validators[kind];
+  const result = validator.validate(submission);
+  if (result.valid) {
+    if (kind !== "same" && !relayed && submission.entry.product.includes("research")) return ["Research submissions require the Research relay"];
+    return [];
+  }
   const problems = result.errors.map((error) => `${error.instanceLocation}: ${error.error}`);
-  // 按旧规则写的经验稿没有过程这几项，校验器的原话看不出该补什么，前面加一句说明
+  // 校验器的原话看不出该补什么或为什么不收，前面加一句说明：按旧规则写的经验稿没有过程这几项；
+  // 只有中转能带的字段；审核才能定的字段
   const entry = submission?.entry;
-  const lacksProcess = kind === "experience" && !team && entry && typeof entry === "object" && EXPERIENCE_PROCESS.some((field) => !Object.hasOwn(entry, field));
-  return lacksProcess ? [PROCESS_HINT, ...problems] : problems;
+  if (!entry || typeof entry !== "object") return problems;
+  const hints = [];
+  if (userExperience && EXPERIENCE_PROCESS.some((field) => !Object.hasOwn(entry, field))) hints.push(PROCESS_HINT);
+  if (kind === "experience" && !relayed && RELAY_FIELDS.some((field) => Object.hasOwn(entry, field))) hints.push(RELAY_HINT);
+  if (Object.hasOwn(entry, "audiences")) hints.push(AUDIENCES_HINT);
+  return [...hints, ...problems];
 }
 
 // 拒收原因写进日志前，去掉里面引用的投稿原文：行内代码、链接地址、对方自己起的字段名

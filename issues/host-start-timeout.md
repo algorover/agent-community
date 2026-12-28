@@ -1,7 +1,7 @@
 ---
 id: host-start-timeout
 title: "Runtime start ends with host_start_timeout"
-product: [live, research]
+product: [live]
 versions: "All plugin versions"
 os: [any]
 clients: [any]

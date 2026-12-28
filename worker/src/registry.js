@@ -4,7 +4,7 @@ import spec from "../../schema/entries.json" with { type: "json" };
 const MAX_CANDIDATES = 30;
 // 登记表里比网站索引多出来的条目，过了这么久还不在索引里就删掉
 const STALE_SECONDS = 3600;
-const KINDS = { issue: "entries", experience: "experiences" };
+const KINDS = { issue: "entries", experience: "experiences", tip: "tips", question: "questions", suggestion: "suggestions" };
 
 // 和 tools/community.py 里「标题不能相同」的比较方式一致
 export function titleKey(title) {
@@ -58,24 +58,60 @@ export async function findQueued(db, title) {
   return db.prepare("SELECT id, submission_hash FROM queue WHERE title_key = ?1").bind(titleKey(title)).first();
 }
 
-// 审核通过的投稿放进内部队列，等团队看。同标题的另一份稿已经在队列里时不覆盖
-export async function enqueue(db, kind, id, title, submissionHash, path, text, now) {
+// 审核通过的投稿放进内部队列，等团队看。同标题的另一份稿已经在队列里时不覆盖。
+// 经 Research 中转的稿记下来源 research 和安装编号，撤回时据此核对；其他稿这两列为空
+export async function enqueue(db, kind, id, title, submissionHash, path, text, now, { origin = null, installId = null } = {}) {
   await db
-    .prepare("INSERT OR IGNORE INTO queue (id, kind, title_key, submission_hash, path, text, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
-    .bind(id, kind, titleKey(title), submissionHash, path, text, Math.floor(now.getTime() / 1000))
+    .prepare("INSERT OR IGNORE INTO queue (id, kind, title_key, submission_hash, path, text, created_at, origin, install_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")
+    .bind(id, kind, titleKey(title), submissionHash, path, text, Math.floor(now.getTime() / 1000), origin, installId)
     .run();
 }
 
-// 发布成功后登记。同标题的另一份稿已经登记时不覆盖
-export async function record(db, kind, id, entry, submissionHash, now) {
+// 发布成功后登记。同标题的另一份稿已经登记时不覆盖。来源和安装编号同上
+export async function record(db, kind, id, entry, submissionHash, now, { origin = null, installId = null } = {}) {
   await db
-    .prepare("INSERT OR IGNORE INTO entries (id, kind, title, title_key, error_codes, keywords, submission_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
-    .bind(id, kind, entry.title, titleKey(entry.title), JSON.stringify(entry.error_codes ?? []), JSON.stringify(entry.keywords), submissionHash, Math.floor(now.getTime() / 1000))
+    .prepare("INSERT OR IGNORE INTO entries (id, kind, title, title_key, error_codes, keywords, submission_hash, created_at, origin, install_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)")
+    .bind(id, kind, entry.title, titleKey(entry.title), JSON.stringify(entry.error_codes ?? []), JSON.stringify(entry.keywords), submissionHash, Math.floor(now.getTime() / 1000), origin, installId)
     .run();
+}
+
+// 撤回用：按编号查队列和登记表，带上来源和安装编号
+export async function queuedById(db, id) {
+  return db.prepare("SELECT id, kind, origin, install_id FROM queue WHERE id = ?1").bind(id).first();
+}
+
+export async function entryById(db, id) {
+  return db.prepare("SELECT id, kind, origin, install_id FROM entries WHERE id = ?1").bind(id).first();
+}
+
+// 只删经中转来、安装编号一致的那一行
+export async function dropQueued(db, id, installId) {
+  await db.prepare("DELETE FROM queue WHERE id = ?1 AND origin = 'research' AND install_id = ?2").bind(id, installId).run();
+}
+
+export async function dropEntry(db, id) {
+  await db.prepare("DELETE FROM entries WHERE id = ?1").bind(id).run();
+}
+
+// 「我也遇到」「我也需要」：一个安装对一条条目只算一次。installKey 是安装编号的摘要，表里不存编号本身。
+// 返回这条条目现在的计数
+export async function second(db, id, installKey, now) {
+  await db.prepare("INSERT OR IGNORE INTO seconds (id, install_key, created_at) VALUES (?1, ?2, ?3)").bind(id, installKey, Math.floor(now.getTime() / 1000)).run();
+  return secondCount(db, id);
+}
+
+export async function secondCount(db, id) {
+  return (await db.prepare("SELECT count(*) AS count FROM seconds WHERE id = ?1").bind(id).first()).count;
+}
+
+// 每条条目的计数，多的在前
+export async function allCounts(db) {
+  const { results } = await db.prepare("SELECT id, count(*) AS count FROM seconds GROUP BY id ORDER BY count DESC, id").all();
+  return Object.fromEntries(results.map((row) => [row.id, row.count]));
 }
 
 // 定时任务：照网站索引对一次登记表。补上直接在仓库里加的条目，更新改过的，删掉已经不在库里的。
-// 网站比仓库晚一两分钟，刚登记的条目留着不删
+// 网站比仓库晚一两分钟，刚登记的条目留着不删。来源和安装编号只在登记时写，这里不碰：撤回要靠它们
 export async function reconcile(env, now) {
   const response = await fetch(`${spec.site.base_url}index.json`);
   if (!response.ok) throw new Error(`index.json answered ${response.status}`);
@@ -109,5 +145,7 @@ export async function reconcile(env, now) {
                 error_codes = excluded.error_codes, keywords = excluded.keywords`,
       )
       .bind(published, seconds),
+    // 条目不在库里了，它的计数也不留
+    env.DB.prepare("DELETE FROM seconds WHERE id NOT IN (SELECT id FROM entries)"),
   ]);
 }

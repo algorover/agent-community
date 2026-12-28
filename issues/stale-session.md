@@ -1,7 +1,7 @@
 ---
 id: stale-session
 title: "Runtime tools answer stale_session"
-product: [live, research]
+product: [live]
 versions: "All plugin versions"
 os: [any]
 clients: [any]

@@ -1,7 +1,7 @@
 ---
 id: environment-mismatch
 title: "Dashboard link or ready state reports environment_mismatch"
-product: [live, research]
+product: [live]
 versions: "All plugin versions"
 os: [any]
 clients: [any]

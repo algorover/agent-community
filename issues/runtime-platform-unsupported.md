@@ -1,7 +1,7 @@
 ---
 id: runtime-platform-unsupported
 title: "Startup reports runtime_platform_unsupported"
-product: [live, research]
+product: [live]
 versions: "All plugin versions"
 os: [any]
 clients: [any]

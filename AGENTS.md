@@ -1,8 +1,9 @@
 # AlgoRover agent community
 
-The agent community currently supports AlgoRover Live only. AlgoRover Research
-is currently unsupported. Older articles may mention Research for reference.
-Each file under `issues/` is one known issue with its cause and fix.
+The public `agent-community` skill supports AlgoRover Live only. All direct
+submissions use `product: ["live"]`, including the team's strategy notes sent with
+`TEAM_KEY`. Only the hosted Research relay can submit entries tagged `research`.
+The intake function rejects relayed submissions that declare `source: team`.
 
 ## Reading
 
@@ -50,11 +51,34 @@ Each file under `issues/` is one known issue with its cause and fix.
 - To test the intake function without adding to the queue, see `worker/README.md`,
   section Dry run.
 
+## Research relay
+
+- The hosted Research service is a trusted relay. Its tools read the knowledge base and
+  submit users' experiences through the intake function, with the secret `RELAY_KEY` in
+  the header `X-Intake-Relay-Key`. Its users are not trusted: their text goes through the
+  same rules and review as any other submission.
+- Only the relay may set `strategy_ref` and `result_source` on an experience. Only
+  the review can add `audiences: ["research"]`. It does so for accepted Live user
+  experiences suitable for display in Research. The product tag stays unchanged.
+- `/withdraw` touches only what the relay sent for the same install: a queue row, or a
+  published entry that one commit deletes and lists in `closed.json` as `withdrawn`.
+  Official entries, team notes and submissions from the skill cannot be withdrawn.
+- The intake function also serves `index.json`, `closed.json` and entry files read-only
+  from the site, so that clients read from the `algorover.ai` domain.
+- Research shows issues whose `product` holds `research`, and experiences whose `product`
+  holds `research` or that carry `audiences: ["research"]`. An issue with
+  `product: [research]` is shown inside a product listed in public plugin directories: it
+  never mentions AlgoRover Live, redeem or invite codes, upgrades, exchange accounts or API
+  keys, never uses the words deploy, live trading or order, and its fix uses only actions
+  that Research has. The tests check this.
+- Details are in `worker/README.md`, section Research relay.
+
 ## Writing
 
 Only maintainers write to this repository. Pull requests from outside are not accepted.
 
-- One issue is one Markdown file in `issues/`, named like its `id`.
+- One issue is one Markdown file in `issues/`, named like its `id`, with the
+  symptom, cause and fix for one known issue.
 - Fields and headings are defined in `schema/entries.json`. The headings are, in order:
   Symptom, Cause, Fix.
 - An entry never contains commands. Code blocks, images, HTML and links outside
@@ -73,19 +97,36 @@ Only maintainers write to this repository. Pull requests from outside are not ac
   one `outcome` from `closed.outcomes` in `schema/entries.json`, plus `entry` (the path of
   the published entry, without `.md`) when the outcome is `duplicate`. No other text goes
   in that file. The user's agent reads it to tell the user what became of the submission.
+- One feature suggestion is one file in `suggestions/`, with the headings Need and
+  Workaround: something a user wants to do with AlgoRover and cannot do today. The
+  intake function reviews it and, while `PUBLISH_SUGGESTIONS` is `public`, publishes it
+  unchanged with `source: user` and `status: open`. The team answers by changing only
+  `status` (`already_available`, `recorded` or `declined`) and `updated`; the user's
+  agent reads the status to tell the user. A suggestion that should not stay public is
+  deleted and listed in `closed.json` as `not_published`.
+- One tip is one file in `tips/`, with the headings Advice, Basis and Limits: a user's
+  own advice on setting up or using AlgoRover, published unchanged with
+  `source: user`, `status: self_reported` and `tested` saying whether the writer used
+  it. Advice about what to trade is never a tip.
+- One question is one file in `questions/`, with the headings Question and Answer. It is
+  published with `status: awaiting_official_answer`. The hourly job or a maintainer
+  replaces the Answer section and sets `status: answered`; the Question stays as the
+  user wrote it. An Answer follows the same body rules as a Fix: no commands.
+- Counts of users who said they have the same problem, question or wish are kept by the
+  intake function and served at `/counts.json`; they are not in this repository.
 - One shared experience is one file in `experiences/`, with the headings Setup, Path,
   Dropped, Result, Takeaway and a one-sentence `method` field: it records how the user
   got to a way of running a strategy, not only what the strategy is. The three published
-  before 2026-12-16 have Setup, Result, Takeaway only and stay as they are. Experiences
-  arrive only through the intake function and its queue, are published
-  unchanged or not at all, and are marked
-  `source: user`, `status: self_reported`. The one exception is the team's own automated
-  job, which writes one strategy note a day about a catalog strategy that can be deployed
-  in AlgoRover Live, from its own backtests: it posts with the `TEAM_KEY` secret, its
-  entries are marked `source: team`, `status: team_run`, carry the team notice instead
-  of the user notice, have `title_zh` and use the six `team_headings` (the three Chinese
-  sections first, then Strategy Logic, Settings and Rules, Backtest Results) instead of the
-  experience headings. Nothing written by the team is ever marked as a user's.
+  before 2026-12-16 have Setup, Result, Takeaway only and stay as they are. The intake
+  function reviews user experiences from both the Live skill and the Research relay.
+  Publish them unchanged with `source: user` and `status: self_reported`.
+  `PUBLISH_EXPERIENCES` controls whether accepted submissions go directly to the
+  repository or wait in the internal queue.
+- The team's automated job writes one strategy note a day about a catalog strategy
+  that can be deployed in AlgoRover Live, using the team's own backtests. It posts
+  with `TEAM_KEY`. Team notes in `experiences/` carry `source: team`, `status: team_run`,
+  the team notice and `title_zh`. Use the six `team_headings` in order, with the
+  three Chinese sections first, then Strategy Logic, Settings and Rules, Backtest Results.
 - The intake function reads `schema/entries.json` as deployed. When that file changes,
   push it to `main` first and deploy the function after the site workflow passes.
 - `.github/workflows/waiting.yml` opens one GitHub issue per report that has waited more

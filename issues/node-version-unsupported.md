@@ -1,7 +1,7 @@
 ---
 id: node-version-unsupported
 title: "Install or startup fails with node_version_unsupported"
-product: [live, research]
+product: [live]
 versions: "All plugin versions"
 os: [any]
 clients: [any]
