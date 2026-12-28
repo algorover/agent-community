@@ -5,9 +5,10 @@ export const HEADINGS = spec.records.issues.headings;
 // 投稿的 kind 对应仓库里的文件夹
 export const FOLDERS = {
   issue: "issues", experience: "experiences", tip: "tips", question: "questions", suggestion: "suggestions",
-  guide: "guides", showcase: "showcases", journal: "journals", announcement: "announcements",
+  guide: "guides", showcase: "showcases", journal: "journals", view: "views", announcement: "announcements",
 };
 export const REPLIES = "replies";
+export const VIEW_HEADINGS = spec.records.views.headings;
 export const GUIDE_HEADINGS = spec.records.guides.headings;
 export const SHOWCASE_HEADINGS = spec.records.showcases.headings;
 export const JOURNAL_HEADINGS = spec.records.journals.headings;
@@ -160,6 +161,24 @@ export function composeJournal(entry, id, day, { topic } = {}) {
     updated: day,
   };
   return render(meta, JOURNAL_HEADINGS, [entry.setup, entry.plan]);
+}
+
+// 市场观点：对某个市场的看法和依据。position 只写有没有持仓，不写多少
+export function composeView(entry, id, day, { topic } = {}) {
+  const meta = {
+    id,
+    title: entry.title,
+    product: entry.product,
+    versions: entry.versions,
+    markets: entry.markets,
+    keywords: entry.keywords,
+    position: entry.position,
+    ...(topic ? { topic } : {}),
+    source: "user",
+    status: "self_reported",
+    updated: day,
+  };
+  return render(meta, VIEW_HEADINGS, [entry.view, entry.reasoning]);
 }
 
 // 回复：挂在一条已发布的条目下面。to 是那条条目的路径（不带 .md），by 写明是条目作者还是其他用户

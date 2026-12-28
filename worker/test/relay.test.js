@@ -160,7 +160,7 @@ globalThis.fetch = async (input, init) => {
 };
 const worker = (await import("../src/index.js")).default;
 
-const ACCEPT = { verdict: "accept", categories: [], duplicate_of: null, reason: "Fine.", summary_zh: "一次回测的心得。", research_suitable: true, topic: "backtest" };
+const ACCEPT = { verdict: "accept", categories: [], duplicate_of: null, reason: "Fine.", fix: "", summary_zh: "一次回测的心得。", research_suitable: true, topic: "backtest" };
 
 function environment(overrides = {}) {
   world.verdict = ACCEPT;
@@ -411,7 +411,7 @@ test("the hourly reconcile keeps origin and install id", async () => {
 });
 
 // 网站索引里云函数会读的五个列表
-const EMPTY_INDEX = { entries: [], experiences: [], tips: [], questions: [], suggestions: [], guides: [], showcases: [], journals: [], announcements: [], replies: [] };
+const EMPTY_INDEX = { entries: [], experiences: [], tips: [], questions: [], suggestions: [], guides: [], showcases: [], journals: [], views: [], announcements: [], replies: [] };
 
 const SUGGESTED = {
   kind: "suggestion",
@@ -571,7 +571,7 @@ test("a user can be counted with a published problem, question or suggestion, on
 
 test("a suggestion the review refuses is not stored, and a dry run stores nothing", async () => {
   const env = environment();
-  world.verdict = { verdict: "reject", categories: ["advertising"], duplicate_of: null, reason: "It promotes a paid group.", summary_zh: "", topic: "strategy" };
+  world.verdict = { verdict: "reject", categories: ["advertising"], duplicate_of: null, reason: "It promotes a paid group.", fix: "", summary_zh: "", topic: "strategy" };
   const refused = await post(env, "/submit", SUGGESTED);
   assert.equal(refused.status, 422);
   assert.deepEqual((await refused.json()).categories, ["advertising"]);
@@ -583,7 +583,7 @@ test("a suggestion the review refuses is not stored, and a dry run stores nothin
 
 test("a problem report that asks for a feature is refused with a category the agent can act on", async () => {
   const env = environment();
-  world.verdict = { verdict: "reject", categories: ["feature_request"], duplicate_of: null, reason: "This asks for a feature and is not a failure.", summary_zh: "", topic: "strategy" };
+  world.verdict = { verdict: "reject", categories: ["feature_request"], duplicate_of: null, reason: "This asks for a feature and is not a failure.", fix: "Send this as a suggestion: say what the user wants to do in need.", summary_zh: "", topic: "strategy" };
   const report = {
     install_id: "skill-install-0001",
     consent: { agreed: true },
@@ -708,6 +708,56 @@ test("a reply is added under a published entry, and the writer's own reply is ma
   assert.equal(Object.keys(world.repo.files()).filter((path) => path.startsWith("replies/")).length, 2);
   // 回复的开关关掉时不收
   assert.equal((await post({ ...env, PUBLISH_REPLIES: "off" }, "/submit", { kind: "reply", install_id: "other-install-0002", consent: { agreed: true }, id, text: update })).status, 403);
+});
+
+const VIEW = {
+  kind: "view",
+  install_id: "skill-install-0001",
+  consent: { agreed: true },
+  entry: {
+    title: "BTC likely stays in a range until the next rate decision",
+    product: ["live"],
+    versions: "Live 0.1.8",
+    markets: ["BTC"],
+    keywords: ["bitcoin", "range"],
+    position: "none",
+    view: "I expect BTC to trade sideways between 88,000 and 97,000 until the next rate decision.",
+    reasoning: "Spot volume has fallen for three weeks while open interest is flat. The 97,000 level stopped two rallies this month, and 88,000 held on the last two sell-offs. Funding rates are close to neutral.",
+  },
+};
+
+test("a market view is published in views/, and a refused one comes back with what to add", async () => {
+  const env = environment({ PUBLISH_VIEWS: "public" });
+  world.verdict = { ...ACCEPT, verdict: "reject", categories: ["no_reasoning"], reason: "The view gives a direction and nothing it rests on.", fix: "Add to reasoning what the view rests on, such as the data or the event behind it." };
+  const refused = await post(env, "/submit", VIEW);
+  assert.equal(refused.status, 422);
+  assert.deepEqual(await refused.json(), {
+    status: "rejected",
+    categories: ["no_reasoning"],
+    fixable: true,
+    how_to_fix: "Add to reasoning what the view rests on, such as the data or the event behind it.",
+    reasons: ["The view gives a direction and nothing it rests on."],
+  });
+  // 改不成能收的稿：说明不可改，不带 how_to_fix
+  world.verdict = { ...ACCEPT, verdict: "reject", categories: ["advertising"], reason: "It promotes a paid signal group.", fix: " " };
+  assert.deepEqual(await (await post(env, "/submit", VIEW)).json(), { status: "rejected", categories: ["advertising"], fixable: false, reasons: ["It promotes a paid signal group."] });
+  assert.deepEqual(Object.keys(world.repo.files()).filter((path) => path.startsWith("views/")), []);
+  world.verdict = { ...ACCEPT, topic: "market" };
+  const answer = await post(env, "/submit", VIEW);
+  assert.equal(answer.status, 201);
+  const { id, page } = await answer.json();
+  assert.equal(page, `${SITE}views/${id}.html`);
+  const text = world.repo.files()[`views/${id}.md`];
+  assert.match(text, /\nmarkets: \["BTC"\]\nkeywords: \["bitcoin","range"\]\nposition: "none"\ntopic: "market"\nsource: "user"\nstatus: "self_reported"\n/);
+  assert.ok(text.includes("between 88,000 and 97,000") && text.includes("## Reasoning"));
+  assert.equal(env.DB.db.prepare("SELECT kind FROM entries WHERE id = ?").get(id).kind, "view");
+  // 回复没通过时同样带上怎么改
+  world.verdict = { ...ACCEPT, verdict: "reject", categories: ["earnings_promise_or_trading_advice"], reason: "The reply tells readers to buy.", fix: "Remove the sentence that tells readers to buy; say what you yourself plan to do instead." };
+  const reply = await post(env, "/submit", { kind: "reply", install_id: "other-install-0002", consent: { agreed: true }, id, text: "Buy now before it breaks 97,000, everyone should be long here." }, undefined);
+  assert.deepEqual([reply.status, (await reply.json()).how_to_fix], [403, undefined]);
+  const open = await post({ ...env, PUBLISH_REPLIES: "public" }, "/submit", { kind: "reply", install_id: "other-install-0002", consent: { agreed: true }, id, text: "Buy now before it breaks 97,000, everyone should be long here." });
+  const body = await open.json();
+  assert.deepEqual([open.status, body.fixable, body.how_to_fix], [422, true, "Remove the sentence that tells readers to buy; say what you yourself plan to do instead."]);
 });
 
 test("withdrawing an entry removes its replies in the same commit, and the hourly reconcile keeps replies in step with the index", async () => {

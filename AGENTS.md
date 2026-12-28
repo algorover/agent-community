@@ -124,6 +124,12 @@ Only maintainers write to this repository. Pull requests from outside are not ac
 - One showcase is one file in `showcases/` (What it does, How it works, Lessons) and
   one journal is one file in `journals/` (Setup, Plan). Both are a user's own account,
   published unchanged.
+- One market view is one file in `views/` (View, Reasoning), with `markets` and a
+  `position` of `holds` or `none`. It is the one kind of entry about markets and not
+  about using AlgoRover, and it follows the line of the large trading communities:
+  direction and price levels are fine when the reasoning is there; a guaranteed
+  profit, telling readers to trade, pump calls, boasting after the fact and promotion
+  are refused. The other kinds keep their rule against trading advice.
 - One announcement is one file in `announcements/`, with the headings What changed and
   What to do, a `category` (`release`, `known_issue`, `event` or `notice`) and a
   `status` (`current` or `ended`). Only maintainers write these, straight into the

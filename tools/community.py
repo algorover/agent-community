@@ -207,6 +207,7 @@ def entry_page(entry, record, replies):
              ("Product", ", ".join(entry["product"])), ("Versions", entry["versions"]), ("Fixed in", entry.get("fixed_in", "")),
              ("Operating system", ", ".join(entry.get("os", []))), ("AI client", ", ".join(entry.get("clients", []))),
              ("Exchange", ", ".join(entry.get("exchanges", []))), ("Strategy", entry.get("strategy", "")),
+             ("Markets", ", ".join(entry.get("markets", []))), ("Writer's position", entry.get("position", "")),
              ("Strategy version", " ".join(entry.get("strategy_ref", {}).values())), ("Method", entry.get("method", "")),
              ("Result type", entry.get("result_type", "")), ("Result source", entry.get("result_source", "")), ("Tried by the writer", entry.get("tested", "")), ("Error codes", ", ".join(entry.get("error_codes", []))),
              ("Status", f"{entry['status']} ({entry['source']})"), ("Updated", entry["updated"])]
@@ -230,7 +231,7 @@ def entry_page(entry, record, replies):
 
 # 问题和经验之外的条目种类：文件夹名，以及列表里每条后面跟的一项说明
 LISTED = {"tips": "tested", "questions": "status", "suggestions": "status", "guides": "status", "showcases": "status",
-          "journals": "result_type", "announcements": "category"}
+          "journals": "result_type", "views": "position", "announcements": "category"}
 
 
 def topic_page(topic, entries):
@@ -329,7 +330,8 @@ def build(root):
              "entries": issues, "experiences_notice": SPEC["records"]["experiences"]["notice"],
              "team_experiences_notice": SPEC["records"]["experiences"]["team_notice"], "experiences": experiences,
              "suggestion_statuses": SPEC["records"]["suggestions"]["status_meanings"],
-             "announcement_categories": SPEC["records"]["announcements"]["categories"]}
+             "announcement_categories": SPEC["records"]["announcements"]["categories"],
+             "view_positions": SPEC["records"]["views"]["positions"]}
     for kind, listed in others.items():
         index[f"{kind}_notice"] = SPEC["records"][kind]["notice"]
         index[kind] = listed

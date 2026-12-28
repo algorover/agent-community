@@ -66,12 +66,13 @@ const KINDS = {
   suggestion: { subject: "用户提了一条功能建议", label: "用户功能建议", steps: suggestionSteps, facts: (entry) => [`客户端：${entry.clients.join("、")}`] },
   guide: { subject: "用户分享了一篇教程", label: "用户教程", steps: experienceSteps, facts: (entry) => [`系统和客户端：${entry.os.join("、")}，${entry.clients.join("、")}`] },
   showcase: { subject: "用户分享了一个展示", label: "用户展示", steps: experienceSteps, facts: (entry) => [`客户端：${entry.clients.join("、")}`] },
+  view: { subject: "用户分享了一条市场观点", label: "用户市场观点", steps: experienceSteps, facts: (entry) => [`市场：${entry.markets.join("、")}`, `本人持仓：${entry.position === "holds" ? "有" : "没有"}`] },
   journal: { subject: "用户开了一条运行记录", label: "用户运行记录", steps: experienceSteps, facts: (entry) => [`结果类型：${entry.result_type}`] },
 };
 // 直接公开时短消息里的叫法
-const PUBLISHED = { experience: "有用户分享了一条经验", tip: "有用户分享了一条使用建议", guide: "有用户分享了一篇教程", showcase: "有用户分享了一个展示", journal: "有用户开了一条运行记录" };
+const PUBLISHED = { experience: "有用户分享了一条经验", tip: "有用户分享了一条使用建议", guide: "有用户分享了一篇教程", showcase: "有用户分享了一个展示", journal: "有用户开了一条运行记录", view: "有用户分享了一条市场观点" };
 // 回复消息里对所回复条目的叫法
-const NAMES = { issue: "问题", experience: "经验", tip: "使用建议", question: "提问", suggestion: "功能建议", guide: "教程", showcase: "展示", journal: "运行记录", announcement: "官方公告" };
+const NAMES = { issue: "问题", experience: "经验", tip: "使用建议", question: "提问", suggestion: "功能建议", guide: "教程", showcase: "展示", journal: "运行记录", view: "市场观点", announcement: "官方公告" };
 const TEAM_NOTE = { ...KINDS.experience, subject: "团队的自动任务投了一篇策略介绍", label: "团队策略介绍" };
 
 // 发到飞书群的提醒：上半段给人看，下半段可以整段贴给维护人员本机的 AI

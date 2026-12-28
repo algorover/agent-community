@@ -6,7 +6,7 @@ const MAX_CANDIDATES = 30;
 const STALE_SECONDS = 3600;
 const KINDS = {
   issue: "entries", experience: "experiences", tip: "tips", question: "questions", suggestion: "suggestions",
-  guide: "guides", showcase: "showcases", journal: "journals", announcement: "announcements",
+  guide: "guides", showcase: "showcases", journal: "journals", view: "views", announcement: "announcements",
 };
 
 // 和 tools/community.py 里「标题不能相同」的比较方式一致
