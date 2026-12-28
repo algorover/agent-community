@@ -114,7 +114,9 @@ Only maintainers write to this repository. Pull requests from outside are not ac
   user wrote it. An Answer follows the same body rules as a Fix: no commands.
 - Every entry carries one `topic` from `topics` in `schema/entries.json`; the site
   groups entries by it. The intake function's review sets it for submissions. Set it
-  yourself on an entry you write or take from the internal queue.
+  yourself on an entry you write. A text taken from the internal queue that was
+  submitted before 2026-12-28 has none: add `topic` just before `source`, or the check
+  fails.
 - One guide is one file in `guides/`, with the headings Goal, Steps and Check. A user's
   guide is published unchanged with `source: user` and `status: self_reported`; one
   the team writes has `source: official` and `status: verified`. Steps follow the same

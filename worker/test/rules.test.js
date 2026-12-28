@@ -88,7 +88,7 @@ test("secret scan accepts error codes and ordinary text", () => {
 });
 
 test("a composed entry matches the fixture that the Python check validates", () => {
-  const { text, body } = compose(SAMPLE.entry, "backtest-stops-with-sample-error-on-the-second-run-abc123", "2026-12-12");
+  const { text, body } = compose(SAMPLE.entry, "backtest-stops-with-sample-error-on-the-second-run-abc123", "2026-12-12", { topic: "backtest" });
   assert.deepEqual(bodyProblems(body, HEADINGS), []);
   assert.equal(text, readFileSync(new URL("tests/fixtures/issues/backtest-stops-with-sample-error-on-the-second-run-abc123.md", root), "utf8"));
 });
@@ -291,10 +291,10 @@ test("saying the same carries an entry id and no text", () => {
 });
 
 test("a composed tip and a composed question match the fixtures that the Python check validates", () => {
-  const tip = composeTip(TIP.entry, "server-size-for-a-long-run-abc123", "2026-12-27");
+  const tip = composeTip(TIP.entry, "server-size-for-a-long-run-abc123", "2026-12-27", { topic: "server" });
   assert.deepEqual(bodyProblems(tip.body, TIP_HEADINGS), []);
   assert.equal(tip.text, readFileSync(new URL("tests/fixtures/tips/server-size-for-a-long-run-abc123.md", root), "utf8"));
-  const question = composeQuestion(QUESTION.entry, "how-to-run-two-strategies-abc123", "2026-12-27");
+  const question = composeQuestion(QUESTION.entry, "how-to-run-two-strategies-abc123", "2026-12-27", { topic: "live_run" });
   assert.deepEqual(bodyProblems(question.body, QUESTION_HEADINGS), []);
   assert.equal(question.text, readFileSync(new URL("tests/fixtures/questions/how-to-run-two-strategies-abc123.md", root), "utf8"));
 });
@@ -455,7 +455,7 @@ test("a suggestion needs the need, and cannot carry issue fields, a source or a 
 });
 
 test("a composed suggestion matches the fixture that the Python check validates", () => {
-  const { text, body } = composeSuggestion(SUGGESTION.entry, "create-a-strategy-abc123", "2026-12-27");
+  const { text, body } = composeSuggestion(SUGGESTION.entry, "create-a-strategy-abc123", "2026-12-27", { topic: "strategy" });
   assert.deepEqual(bodyProblems(body, SUGGESTION_HEADINGS), []);
   assert.equal(text, readFileSync(new URL("tests/fixtures/suggestions/create-a-strategy-abc123.md", root), "utf8"));
   const { meta, sections } = parseEntry(text, SUGGESTION_HEADINGS);
@@ -514,7 +514,7 @@ test("the logged reasons carry no text from the submission", () => {
 });
 
 test("a composed experience matches the fixture that the Python check validates", () => {
-  const { text, body } = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12");
+  const { text, body } = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12", { topic: "backtest" });
   assert.deepEqual(bodyProblems(body, EXPERIENCE_HEADINGS), []);
   assert.equal(text, readFileSync(new URL("tests/fixtures/experiences/grid-run-notes-abc123.md", root), "utf8"));
   assert.deepEqual(parseEntry(text, EXPERIENCE_HEADINGS).sections, [EXPERIENCE.entry.setup, EXPERIENCE.entry.path, EXPERIENCE.entry.dropped, EXPERIENCE.entry.result, EXPERIENCE.entry.takeaway]);
@@ -703,7 +703,7 @@ test("strategy_ref and result_source are checked", () => {
 });
 
 test("a composed relayed experience matches the fixture that the Python check validates", () => {
-  const { text, body } = composeExperience(RELAYED.entry, "research-run-notes-abc123", "2026-12-17");
+  const { text, body } = composeExperience(RELAYED.entry, "research-run-notes-abc123", "2026-12-17", { topic: "backtest" });
   assert.deepEqual(bodyProblems(body, EXPERIENCE_HEADINGS), []);
   assert.equal(text, readFileSync(new URL("tests/fixtures/experiences/research-run-notes-abc123.md", root), "utf8"));
 });

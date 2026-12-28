@@ -21,6 +21,7 @@ clients: [any]
 error_codes: [sample_error]
 keywords: [sample]
 actions: [diagnose]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"
@@ -237,7 +238,7 @@ class EntryTest(unittest.TestCase):
         self.assertEqual(index["announcement_categories"], community.SPEC["records"]["announcements"]["categories"])
         # 话题：索引里有全部话题和每个话题的条目数，每个话题一页
         self.assertEqual(index["topics"], community.SPEC["topics"])
-        self.assertEqual({topic: count for topic, count in index["counts"]["by_topic"].items() if count}, {"live_run": 2, "automation": 1, "setup": 1})
+        self.assertEqual({topic: count for topic, count in index["counts"]["by_topic"].items() if count}, {"live_run": 2, "automation": 1, "setup": 2})
         topic = (site / "topics" / "live_run.html").read_text(encoding="utf-8")
         self.assertIn("Four weeks of a grid strategy on a demo account", topic)
         self.assertIn("From a finished backtest to a demo instance", topic)
@@ -343,6 +344,7 @@ exchanges: [binance]
 strategy: "Grid"
 keywords: [grid, ranging market]
 result_type: backtest
+topic: backtest
 source: user
 status: self_reported
 updated: "2026-12-12"
@@ -372,6 +374,7 @@ exchanges: [binance, okx]
 strategy: "Sample Flip"
 keywords: [mean reversion, HYPE]
 result_type: backtest
+topic: strategy
 source: team
 status: team_run
 updated: "2026-12-18"

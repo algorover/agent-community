@@ -78,7 +78,7 @@
       "frontmatter": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "product", "versions", "os", "clients", "error_codes", "keywords", "actions", "source", "status", "updated"],
+        "required": ["id", "title", "product", "versions", "os", "clients", "error_codes", "keywords", "actions", "topic", "source", "status", "updated"],
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
           "title": {"type": "string", "minLength": 10, "maxLength": 120},
@@ -108,7 +108,7 @@
       "frontmatter": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "product", "versions", "keywords", "result_type", "source", "status", "updated"],
+        "required": ["id", "title", "product", "versions", "keywords", "result_type", "topic", "source", "status", "updated"],
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
           "title": {"type": "string", "minLength": 10, "maxLength": 120},
@@ -136,7 +136,7 @@
       "frontmatter": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "product", "versions", "os", "clients", "keywords", "tested", "source", "status", "updated"],
+        "required": ["id", "title", "product", "versions", "os", "clients", "keywords", "tested", "topic", "source", "status", "updated"],
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
           "title": {"type": "string", "minLength": 10, "maxLength": 120},
@@ -160,7 +160,7 @@
       "frontmatter": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "product", "versions", "clients", "keywords", "source", "status", "updated"],
+        "required": ["id", "title", "product", "versions", "clients", "keywords", "topic", "source", "status", "updated"],
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
           "title": {"type": "string", "minLength": 10, "maxLength": 120},
@@ -187,7 +187,7 @@
       "frontmatter": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "product", "versions", "clients", "keywords", "source", "status", "updated"],
+        "required": ["id", "title", "product", "versions", "clients", "keywords", "topic", "source", "status", "updated"],
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
           "title": {"type": "string", "minLength": 10, "maxLength": 120},
@@ -209,7 +209,7 @@
       "frontmatter": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "product", "versions", "os", "clients", "keywords", "source", "status", "updated"],
+        "required": ["id", "title", "product", "versions", "os", "clients", "keywords", "topic", "source", "status", "updated"],
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
           "title": {"type": "string", "minLength": 10, "maxLength": 120},
@@ -232,7 +232,7 @@
       "frontmatter": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "product", "versions", "clients", "keywords", "source", "status", "updated"],
+        "required": ["id", "title", "product", "versions", "clients", "keywords", "topic", "source", "status", "updated"],
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
           "title": {"type": "string", "minLength": 10, "maxLength": 120},
@@ -254,7 +254,7 @@
       "frontmatter": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "product", "versions", "keywords", "result_type", "source", "status", "updated"],
+        "required": ["id", "title", "product", "versions", "keywords", "result_type", "topic", "source", "status", "updated"],
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
           "title": {"type": "string", "minLength": 10, "maxLength": 120},
@@ -283,7 +283,7 @@
       "frontmatter": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "product", "versions", "keywords", "category", "source", "status", "updated"],
+        "required": ["id", "title", "product", "versions", "keywords", "category", "topic", "source", "status", "updated"],
         "properties": {
           "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
           "title": {"type": "string", "minLength": 10, "maxLength": 120},

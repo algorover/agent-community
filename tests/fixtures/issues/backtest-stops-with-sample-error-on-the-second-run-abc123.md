@@ -9,6 +9,7 @@ exchanges: []
 error_codes: ["sample_error"]
 keywords: ["backtest stops"]
 actions: ["contact_support"]
+topic: "backtest"
 source: "user"
 status: "awaiting_official_answer"
 updated: "2026-12-12"
