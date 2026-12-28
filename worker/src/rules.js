@@ -147,7 +147,72 @@ const EXPERIENCE = {
     },
   },
 };
-// 功能建议的投稿：用户想做而现在做不到的事。只给团队看，不发布，所以没有系统、报错码这些查问题用的字段
+// 使用建议的投稿：怎么配置和使用 AlgoRover。不要求写过程，但要说明依据，以及作者自己有没有用过
+const TIP = {
+  ...SUBMISSION,
+  required: ["kind", "install_id", "consent", "entry"],
+  properties: {
+    kind: { const: "tip" },
+    install_id: SUBMISSION.properties.install_id,
+    consent: SUBMISSION.properties.consent,
+    dry_run: SUBMISSION.properties.dry_run,
+    entry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "product", "versions", "os", "clients", "keywords", "tested", "advice", "basis"],
+      properties: {
+        title: fields.title,
+        product: fields.product,
+        versions: fields.versions,
+        os: fields.os,
+        clients: fields.clients,
+        keywords: { ...fields.keywords, maxItems: 10 },
+        tested: spec.records.tips.frontmatter.properties.tested,
+        advice: { type: "string", minLength: 40, maxLength: 2000 },
+        basis: { type: "string", minLength: 20, maxLength: 1500 },
+        limits: { type: "string", minLength: 10, maxLength: 1500 },
+      },
+    },
+  },
+};
+// 提问的投稿：怎么用 AlgoRover 做某件事，没有出故障
+const QUESTION = {
+  ...SUBMISSION,
+  required: ["kind", "install_id", "consent", "entry"],
+  properties: {
+    kind: { const: "question" },
+    install_id: SUBMISSION.properties.install_id,
+    consent: SUBMISSION.properties.consent,
+    dry_run: SUBMISSION.properties.dry_run,
+    entry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "product", "versions", "clients", "keywords", "question"],
+      properties: {
+        title: fields.title,
+        product: fields.product,
+        versions: fields.versions,
+        clients: fields.clients,
+        keywords: { ...fields.keywords, maxItems: 10 },
+        question: { type: "string", minLength: 40, maxLength: 2000 },
+      },
+    },
+  },
+};
+// 「我也遇到」「我也需要」：不带任何文字，只有安装编号和已发布条目的编号
+const SAME = {
+  type: "object",
+  additionalProperties: false,
+  required: ["kind", "install_id", "consent", "id"],
+  properties: {
+    kind: { const: "same" },
+    install_id: SUBMISSION.properties.install_id,
+    consent: SUBMISSION.properties.consent,
+    dry_run: SUBMISSION.properties.dry_run,
+    id: { type: "string", maxLength: 128, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$" },
+  },
+};
+// 功能建议的投稿：用户想做而现在做不到的事，没有系统、报错码这些查问题用的字段
 const SUGGESTION = {
   ...SUBMISSION,
   required: ["kind", "install_id", "consent", "entry"],
@@ -223,22 +288,27 @@ const TEAM_NOTE = {
 const validators = {
   issue: new Validator({ ...SUBMISSION, properties: { ...SUBMISSION.properties, kind: { const: "issue" } } }, "2020-12"),
   experience: new Validator(EXPERIENCE, "2020-12"),
+  tip: new Validator(TIP, "2020-12"),
+  question: new Validator(QUESTION, "2020-12"),
   suggestion: new Validator(SUGGESTION, "2020-12"),
+  same: new Validator(SAME, "2020-12"),
   relayedExperience: new Validator(RELAYED_EXPERIENCE, "2020-12"),
   team: new Validator(TEAM_NOTE, "2020-12"),
 };
 
+const KINDS = ["issue", "experience", "tip", "question", "suggestion", "same"];
+
 // 没写 kind 的投稿按问题上报处理。relayed 表示请求带着正确的中转密钥
 export function submissionProblems(submission, { relayed = false } = {}) {
   const kind = submission?.kind ?? "issue";
-  if (!["issue", "experience", "suggestion"].includes(kind)) return ["kind must be issue, experience or suggestion"];
+  if (!KINDS.includes(kind)) return [`kind must be one of: ${KINDS.join(", ")}`];
   const team = kind === "experience" && submission.source === "team";
   if (team && relayed) return ["team notes cannot be submitted through the Research relay"];
   const userExperience = kind === "experience" && !team;
   const validator = team ? validators.team : relayed && userExperience ? validators.relayedExperience : validators[kind];
   const result = validator.validate(submission);
   if (result.valid) {
-    if (!relayed && submission.entry.product.includes("research")) return ["Research submissions require the Research relay"];
+    if (kind !== "same" && !relayed && submission.entry.product.includes("research")) return ["Research submissions require the Research relay"];
     return [];
   }
   const problems = result.errors.map((error) => `${error.instanceLocation}: ${error.error}`);

@@ -4,7 +4,7 @@ import spec from "../../schema/entries.json" with { type: "json" };
 const MAX_CANDIDATES = 30;
 // 登记表里比网站索引多出来的条目，过了这么久还不在索引里就删掉
 const STALE_SECONDS = 3600;
-const KINDS = { issue: "entries", experience: "experiences", suggestion: "suggestions" };
+const KINDS = { issue: "entries", experience: "experiences", tip: "tips", question: "questions", suggestion: "suggestions" };
 
 // 和 tools/community.py 里「标题不能相同」的比较方式一致
 export function titleKey(title) {
@@ -93,6 +93,23 @@ export async function dropEntry(db, id) {
   await db.prepare("DELETE FROM entries WHERE id = ?1").bind(id).run();
 }
 
+// 「我也遇到」「我也需要」：一个安装对一条条目只算一次。installKey 是安装编号的摘要，表里不存编号本身。
+// 返回这条条目现在的计数
+export async function second(db, id, installKey, now) {
+  await db.prepare("INSERT OR IGNORE INTO seconds (id, install_key, created_at) VALUES (?1, ?2, ?3)").bind(id, installKey, Math.floor(now.getTime() / 1000)).run();
+  return secondCount(db, id);
+}
+
+export async function secondCount(db, id) {
+  return (await db.prepare("SELECT count(*) AS count FROM seconds WHERE id = ?1").bind(id).first()).count;
+}
+
+// 每条条目的计数，多的在前
+export async function allCounts(db) {
+  const { results } = await db.prepare("SELECT id, count(*) AS count FROM seconds GROUP BY id ORDER BY count DESC, id").all();
+  return Object.fromEntries(results.map((row) => [row.id, row.count]));
+}
+
 // 定时任务：照网站索引对一次登记表。补上直接在仓库里加的条目，更新改过的，删掉已经不在库里的。
 // 网站比仓库晚一两分钟，刚登记的条目留着不删。来源和安装编号只在登记时写，这里不碰：撤回要靠它们
 export async function reconcile(env, now) {
@@ -128,5 +145,7 @@ export async function reconcile(env, now) {
                 error_codes = excluded.error_codes, keywords = excluded.keywords`,
       )
       .bind(published, seconds),
+    // 条目不在库里了，它的计数也不留
+    env.DB.prepare("DELETE FROM seconds WHERE id NOT IN (SELECT id FROM entries)"),
   ]);
 }

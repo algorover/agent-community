@@ -28,3 +28,11 @@ CREATE TABLE IF NOT EXISTS entries (
   origin TEXT,
   install_id TEXT
 );
+
+-- 「我也遇到」「我也需要」的计数：一个安装对一条已发布的条目只算一次。install_key 是安装编号的 SHA-256，不存编号本身
+CREATE TABLE IF NOT EXISTS seconds (
+  id TEXT NOT NULL,
+  install_key TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (id, install_key)
+);

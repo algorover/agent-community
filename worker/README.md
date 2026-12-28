@@ -54,6 +54,26 @@ user. With `queue` the suggestion waits in the internal queue like a report. A p
 report that asks for a feature is refused with the category `feature_request`, which
 tells the sender's agent to send it as a suggestion.
 
+A tip (`kind: "tip"`) is a user's own advice on setting up or using AlgoRover. It needs
+no account of what was tried, only what it rests on and whether the writer used it
+(`tested`). Its switch is `PUBLISH_TIPS`, `public` for now: an accepted tip is committed
+to `tips/<id>.md` and the Lark group gets a short message. An experience that is really
+a tip is refused with the category `usage_tip`.
+
+A question (`kind: "question"`) asks how to do something with AlgoRover when nothing
+failed. Its switch is `PUBLISH_QUESTIONS`, `public` for now: an accepted question is
+committed to `questions/<id>.md` with `status: awaiting_official_answer`, and the Lark
+group gets the page address and the steps to answer it. The hourly job drafts an answer
+from the public documentation, as it does for reports; what it cannot answer waits for
+the team. A problem report that is really a question is refused with the category
+`usage_question`.
+
+`kind: "same"` carries no text: `install_id`, `consent` and the `id` of a published
+problem, question or suggestion. It adds one to that entry's count, once per install,
+without a model review; the table `seconds` stores the entry id and the SHA-256 of the
+install id. `GET /counts.json` returns every count. The hourly registry job drops the
+counts of entries that are no longer published.
+
 The id is the title's slug plus the first six hex digits of the SHA-256 of the lowercased
 title, so one title is always one file. GitHub refuses to create a file that exists, which
 settles two submissions with the same title arriving together.
@@ -192,6 +212,10 @@ the existing database, run each statement with
     ALTER TABLE entries ADD COLUMN install_id TEXT;
     ALTER TABLE queue ADD COLUMN origin TEXT;
     ALTER TABLE queue ADD COLUMN install_id TEXT;
+
+The table `seconds` came later. On a database that does not have it, run the
+`CREATE TABLE IF NOT EXISTS seconds` statement from `schema.sql` the same way before
+deploying.
 
 ## Where it runs
 

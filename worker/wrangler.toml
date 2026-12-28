@@ -37,6 +37,9 @@ PUBLISH_EXPERIENCES = "public"
 # 功能建议也单独一个开关。public：机器人审核通过就直接公开，群里收到消息后团队再答复。
 # 要改成团队看过再公开时改成 queue 再部署
 PUBLISH_SUGGESTIONS = "public"
+# 使用建议和提问各一个开关，用法同上。提问公开后由每小时的自动解答或团队回答
+PUBLISH_TIPS = "public"
+PUBLISH_QUESTIONS = "public"
 GITHUB_OWNER = "algorover"
 GITHUB_REPO = "agent-community"
 # GitHub App algorover-agent-community-bot 的编号和它在 algorover 账号下的安装编号，都不是密钥

@@ -404,11 +404,14 @@ test("the hourly reconcile keeps origin and install id", async () => {
   const env = environment();
   const { id } = await (await post(env, "/submit", SHARED, KEY)).json();
   const listed = { id, title: "Judging a grid backtest the same way for every variant, edited", keywords: ["grid"], error_codes: [] };
-  world.site["index.json"] = { body: JSON.stringify({ entries: [], experiences: [listed], suggestions: [] }), type: "application/json" };
+  world.site["index.json"] = { body: JSON.stringify({ ...EMPTY_INDEX, experiences: [listed] }), type: "application/json" };
   await reconcile(env, new Date(Date.now() + 2 * 3600 * 1000));
   const kept = env.DB.db.prepare("SELECT title, origin, install_id FROM entries WHERE id = ?").get(id);
   assert.deepEqual({ ...kept }, { title: listed.title, origin: "research", install_id: INSTALL });
 });
+
+// 网站索引里云函数会读的五个列表
+const EMPTY_INDEX = { entries: [], experiences: [], tips: [], questions: [], suggestions: [] };
 
 const SUGGESTED = {
   kind: "suggestion",
@@ -472,9 +475,96 @@ test("with its switch on queue, a suggestion waits in the internal queue; the ot
 test("the hourly reconcile registers suggestions that the index lists", async () => {
   const env = environment();
   const listed = { id: "create-a-strategy-abc123", title: SUGGESTED.entry.title, keywords: ["blank strategy"] };
-  world.site["index.json"] = { body: JSON.stringify({ entries: [], experiences: [], suggestions: [listed] }), type: "application/json" };
+  world.site["index.json"] = { body: JSON.stringify({ ...EMPTY_INDEX, suggestions: [listed] }), type: "application/json" };
   await reconcile(env, new Date());
   assert.equal(env.DB.db.prepare("SELECT kind FROM entries WHERE id = ?").get(listed.id).kind, "suggestion");
+});
+
+const TIP = {
+  kind: "tip",
+  install_id: "skill-install-0001",
+  consent: { agreed: true },
+  entry: {
+    title: "Server size for keeping AlgoRover Live running",
+    product: ["live"],
+    versions: "Live 0.1.6",
+    os: ["linux"],
+    clients: ["any"],
+    keywords: ["server size"],
+    tested: "not_used",
+    advice: "Two cores and four gigabytes of memory should be enough for a few strategies, and four cores with eight gigabytes for many instances.",
+    basis: "An estimate from the memory the Runtime used on a laptop; not tried on a server yet.",
+  },
+};
+const ASKED = {
+  kind: "question",
+  install_id: "skill-install-0001",
+  consent: { agreed: true },
+  entry: {
+    title: "How to run two strategies on one exchange account",
+    product: ["live"],
+    versions: "Live 0.1.6",
+    clients: ["codex"],
+    keywords: ["two strategies"],
+    question: "The user wants to run two strategies at the same time on one exchange account and asks whether each needs its own connection.",
+  },
+};
+
+test("a tip is published as the writer's own advice, with whether they used it", async () => {
+  const env = environment({ PUBLISH_TIPS: "public" });
+  const answer = await post(env, "/submit", TIP);
+  assert.equal(answer.status, 201);
+  const { status, id, page } = await answer.json();
+  assert.deepEqual([status, page], ["published", `${SITE}tips/${id}.html`]);
+  assert.deepEqual(world.repo.log, [`tip: ${id}`]);
+  const text = world.repo.files()[`tips/${id}.md`];
+  assert.match(text, /\ntested: "not_used"\nsource: "user"\nstatus: "self_reported"\n/);
+  assert.match(text, /## Limits\n\nNone given\.\n$/);
+  assert.equal(env.DB.db.prepare("SELECT kind FROM entries WHERE id = ?").get(id).kind, "tip");
+  const queued = await post(environment(), "/submit", TIP);
+  assert.deepEqual([queued.status, (await queued.json()).status], [202, "received"]);
+});
+
+test("a question is published waiting for an answer", async () => {
+  const env = environment({ PUBLISH_QUESTIONS: "public" });
+  const answer = await post(env, "/submit", ASKED);
+  assert.equal(answer.status, 201);
+  const { id, page } = await answer.json();
+  assert.equal(page, `${SITE}questions/${id}.html`);
+  assert.deepEqual(world.repo.log, [`question: ${id}`]);
+  const text = world.repo.files()[`questions/${id}.md`];
+  assert.match(text, /\nstatus: "awaiting_official_answer"\n/);
+  assert.match(text, /## Answer\n\nNot answered yet\./);
+});
+
+test("a user can be counted with a published problem, question or suggestion, once per install", async () => {
+  // 计数和投稿共用每日上限，这里的请求都来自同一个 IP，把上限放宽
+  const env = environment({ PUBLISH_SUGGESTIONS: "public", PUBLISH_TIPS: "public", LIMIT_PER_IP: "50" });
+  const { id } = await (await post(env, "/submit", SUGGESTED)).json();
+  const same = (install, extra = {}) => post(env, "/submit", { kind: "same", install_id: install, consent: { agreed: true }, id, ...extra });
+  const dry = await same("other-install-0001", { dry_run: true });
+  assert.deepEqual(await dry.json(), { status: "dry_run", id, count: 0, note: "Passed every check. Nothing was counted." });
+  assert.deepEqual(await (await same("other-install-0001")).json(), { status: "counted", id, count: 1 });
+  assert.deepEqual(await (await same("other-install-0001")).json(), { status: "counted", id, count: 1 });
+  assert.deepEqual(await (await same("other-install-0002")).json(), { status: "counted", id, count: 2 });
+  assert.equal(world.reviews, 1);
+  // 表里只有安装编号的摘要
+  const keys = env.DB.db.prepare("SELECT install_key FROM seconds").all().map((row) => row.install_key);
+  assert.ok(keys.length === 2 && keys.every((key) => /^[0-9a-f]{64}$/.test(key)));
+  const counts = await read(env, "/counts.json");
+  assert.equal(counts.status, 200);
+  assert.deepEqual((await counts.json()).counts, { [id]: 2 });
+  // 没有这条条目，或者条目是经验、使用建议：不计数
+  const tip = await (await post(env, "/submit", TIP)).json();
+  for (const target of ["no-such-entry-abc123", tip.id]) {
+    const refused = await post(env, "/submit", { kind: "same", install_id: "other-install-0003", consent: { agreed: true }, id: target });
+    assert.equal(refused.status, 404, target);
+    assert.equal((await refused.json()).status, "rejected");
+  }
+  // 条目不在网站索引里之后，下一次核对把它的计数一起清掉
+  world.site["index.json"] = { body: JSON.stringify(EMPTY_INDEX), type: "application/json" };
+  await reconcile(env, new Date(Date.now() + 2 * 3600 * 1000));
+  assert.deepEqual((await (await read(env, "/counts.json")).json()).counts, {});
 });
 
 test("a suggestion the review refuses is not stored, and a dry run stores nothing", async () => {

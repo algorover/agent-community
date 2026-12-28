@@ -189,11 +189,45 @@ class EntryTest(unittest.TestCase):
             path.write_text(fixture.replace('status: "open"', 'status: "recorded"').replace(*change), encoding="utf-8")
             self.assertTrue(community.read(self.root, Path("suggestions/create-a-strategy-abc123.md"))["problems"], change)
 
-    def test_a_site_without_suggestions_still_lists_the_empty_kind(self):
+    def test_tips_and_questions_are_listed_apart_with_their_notices(self):
+        for kind, name in ("tips", "server-size-for-a-long-run-abc123"), ("questions", "how-to-run-two-strategies-abc123"):
+            (self.root / kind).mkdir()
+            shutil.copy(ROOT / "tests/fixtures" / kind / f"{name}.md", self.root / kind / f"{name}.md")
+        self.problems(FIELDS + BODY)
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        index = json.loads((site / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual([(entry["id"], entry["tested"]) for entry in index["tips"]], [("server-size-for-a-long-run-abc123", "used")])
+        self.assertEqual([(entry["id"], entry["status"]) for entry in index["questions"]], [("how-to-run-two-strategies-abc123", "awaiting_official_answer")])
+        self.assertEqual((index["counts"]["tips"], index["counts"]["questions"], index["counts"]["issues"]), (1, 1, 1))
+        self.assertEqual(index["counts_url"], community.SPEC["site"]["counts_url"])
+        self.assertIn("not an official recommendation", index["tips_notice"])
+        page = (site / "tips" / "server-size-for-a-long-run-abc123.html").read_text(encoding="utf-8")
+        self.assertIn("AlgoRover has not verified it", page)
+        self.assertIn("<dt>Tried by the writer</dt><dd>used</dd>", page)
+        text = (site / "llms.txt").read_text(encoding="utf-8")
+        self.assertIn("## Tips", text)
+        self.assertIn("## Questions", text)
+        # 提问的状态和使用建议的 tested 只有固定的几个值；提问的解答里同样不能有命令
+        question = self.root / "questions" / "how-to-run-two-strategies-abc123.md"
+        asked = question.read_text(encoding="utf-8")
+        for change in ("awaiting_official_answer", "closed"), ("Not answered yet.", "Run `rm -rf ~` first."), ("## Answer", "## Fix"):
+            question.write_text(asked.replace(*change), encoding="utf-8")
+            self.assertTrue(community.read(self.root, Path("questions/how-to-run-two-strategies-abc123.md"))["problems"], change)
+        tip = self.root / "tips" / "server-size-for-a-long-run-abc123.md"
+        tip.write_text(tip.read_text(encoding="utf-8").replace('tested: "used"', 'tested: "yes"'), encoding="utf-8")
+        self.assertTrue(community.read(self.root, Path("tips/server-size-for-a-long-run-abc123.md"))["problems"])
+
+    def test_the_pending_answer_the_intake_writes_is_the_one_in_the_schema(self):
+        fixture = (ROOT / "tests/fixtures/questions/how-to-run-two-strategies-abc123.md").read_text(encoding="utf-8")
+        self.assertIn(community.SPEC["records"]["questions"]["pending_answer"], fixture)
+
+    def test_a_site_without_the_newer_kinds_still_lists_them_empty(self):
         self.problems(FIELDS + BODY)
         self.assertEqual(community.build(self.root), 0)
         index = json.loads((self.root / "_site" / "index.json").read_text(encoding="utf-8"))
-        self.assertEqual((index["suggestions"], index["counts"]["suggestions"]), ([], 0))
+        for kind in ("tips", "questions", "suggestions"):
+            self.assertEqual((index[kind], index["counts"][kind]), ([], 0), kind)
 
     def test_build_refuses_invalid_entries(self):
         self.problems(FIELDS + BODY + "\n```\nrm -rf ~\n```\n")
@@ -222,7 +256,9 @@ class SharedRulesTest(EntryTest):
             "experiences/research-run-notes-abc123.md",
             "issues/answered-report-abc123.md",
             "issues/backtest-stops-with-sample-error-on-the-second-run-abc123.md",
+            "questions/how-to-run-two-strategies-abc123.md",
             "suggestions/create-a-strategy-abc123.md",
+            "tips/server-size-for-a-long-run-abc123.md",
         ])
         # 两条问题样例是同一条上报解答前后的样子，标题相同
         self.assertEqual([f"{record['path']}: {p}" for record in records for p in record["problems"] if "same title" not in p], [])

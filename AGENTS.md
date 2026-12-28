@@ -104,6 +104,16 @@ Only maintainers write to this repository. Pull requests from outside are not ac
   `status` (`already_available`, `recorded` or `declined`) and `updated`; the user's
   agent reads the status to tell the user. A suggestion that should not stay public is
   deleted and listed in `closed.json` as `not_published`.
+- One tip is one file in `tips/`, with the headings Advice, Basis and Limits: a user's
+  own advice on setting up or using AlgoRover, published unchanged with
+  `source: user`, `status: self_reported` and `tested` saying whether the writer used
+  it. Advice about what to trade is never a tip.
+- One question is one file in `questions/`, with the headings Question and Answer. It is
+  published with `status: awaiting_official_answer`. The hourly job or a maintainer
+  replaces the Answer section and sets `status: answered`; the Question stays as the
+  user wrote it. An Answer follows the same body rules as a Fix: no commands.
+- Counts of users who said they have the same problem, question or wish are kept by the
+  intake function and served at `/counts.json`; they are not in this repository.
 - One shared experience is one file in `experiences/`, with the headings Setup, Path,
   Dropped, Result, Takeaway and a one-sentence `method` field: it records how the user
   got to a way of running a strategy, not only what the strategy is. The three published

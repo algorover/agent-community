@@ -3,7 +3,10 @@ import spec from "../../schema/entries.json" with { type: "json" };
 
 export const HEADINGS = spec.records.issues.headings;
 // 投稿的 kind 对应仓库里的文件夹
-export const FOLDERS = { issue: "issues", experience: "experiences", suggestion: "suggestions" };
+export const FOLDERS = { issue: "issues", experience: "experiences", tip: "tips", question: "questions", suggestion: "suggestions" };
+export const TIP_HEADINGS = spec.records.tips.headings;
+export const QUESTION_HEADINGS = spec.records.questions.headings;
+const NO_LIMITS = "None given.";
 export const SUGGESTION_HEADINGS = spec.records.suggestions.headings;
 const NO_WORKAROUND = "None given.";
 const PENDING_CAUSE = "Not known yet. This report is waiting for an official answer.";
@@ -39,6 +42,40 @@ export function compose(entry, id, day) {
     updated: day,
   };
   return render(meta, HEADINGS, [entry.symptom, PENDING_CAUSE, PENDING_FIX]);
+}
+
+// 使用建议：用户自己对配置和使用的建议，标为自述。tested 写明作者自己有没有用过
+export function composeTip(entry, id, day) {
+  const meta = {
+    id,
+    title: entry.title,
+    product: entry.product,
+    versions: entry.versions,
+    os: entry.os,
+    clients: entry.clients,
+    keywords: entry.keywords,
+    tested: entry.tested,
+    source: "user",
+    status: "self_reported",
+    updated: day,
+  };
+  return render(meta, TIP_HEADINGS, [entry.advice, entry.basis, entry.limits ?? NO_LIMITS]);
+}
+
+// 提问：怎么用 AlgoRover 做某件事。解答一节先写「等待解答」，解答后换掉
+export function composeQuestion(entry, id, day) {
+  const meta = {
+    id,
+    title: entry.title,
+    product: entry.product,
+    versions: entry.versions,
+    clients: entry.clients,
+    keywords: entry.keywords,
+    source: "user",
+    status: "awaiting_official_answer",
+    updated: day,
+  };
+  return render(meta, QUESTION_HEADINGS, [entry.question, spec.records.questions.pending_answer]);
 }
 
 // 功能建议：用户想做什么、现在怎么凑合。status 从 open 开始，团队答复时改

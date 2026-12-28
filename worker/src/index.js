@@ -1,9 +1,9 @@
 import spec from "../../schema/entries.json" with { type: "json" };
-import { FOLDERS, chinaDay, compose, composeExperience, composeSuggestion, composeTeamNote, slug } from "./entry.js";
+import { FOLDERS, chinaDay, compose, composeExperience, composeQuestion, composeSuggestion, composeTeamNote, composeTip, slug } from "./entry.js";
 import { answerPending } from "./answer.js";
 import { COMMIT_ATTEMPTS, commitTree, createFile, headSha, readFileIfExists, repoToken } from "./github.js";
 import { notifyPublished, notifyTeam } from "./notify.js";
-import { candidates, dropEntry, dropQueued, enqueue, entryById, findByTitle, findQueued, listKind, queuedById, reconcile, record, reportedKeys, titleKey } from "./registry.js";
+import { allCounts, candidates, dropEntry, dropQueued, enqueue, entryById, findByTitle, findQueued, listKind, queuedById, reconcile, record, reportedKeys, second, secondCount, titleKey } from "./registry.js";
 import { review } from "./review.js";
 import { bodyProblems, loggable, secretProblems, submissionProblems } from "./rules.js";
 
@@ -18,8 +18,11 @@ const CLOSED = "closed.json";
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INSTALL_ID = /^[A-Za-z0-9_-]{8,64}$/;
 // 经本域名只读转发的网站文件：索引、已处理清单和单条条目。其他 GET 一律 404
-const READABLE = /^\/(?:index\.json|closed\.json|(?:issues|experiences|suggestions)\/[a-z0-9]+(?:-[a-z0-9]+)*\.md)$/;
+const READABLE = /^\/(?:index\.json|closed\.json|(?:issues|experiences|tips|questions|suggestions)\/[a-z0-9]+(?:-[a-z0-9]+)*\.md)$/;
+// 能被「我也遇到」「我也需要」计数的条目种类
+const SECONDED = ["issue", "question", "suggestion"];
 const READ_CACHE_SECONDS = 60;
+const COUNTS_NOTICE = "For each published problem, question or suggestion: how many other installs said they have the same problem, question or wish. An entry that is not listed has none.";
 
 function answer(status, body) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
@@ -104,6 +107,7 @@ async function submit(request, env, ctx, relayed) {
   if (invalid.length) return reject(400, invalid);
 
   const { entry, install_id: installId, kind = "issue", dry_run: dryRun = false, source = "user" } = submission;
+  if (kind === "same") return same(request, env, submission, relayed);
   const team = source === "team";
   // 自称团队的投稿要带团队密钥；没配密钥时一律不收，别人自己写 source 不起作用
   if (team && !(env.TEAM_KEY && request.headers.get("X-Team-Key") === env.TEAM_KEY)) {
@@ -123,9 +127,8 @@ async function submit(request, env, ctx, relayed) {
     entry: `${spec.site.base_url}${FOLDERS[other.kind]}/${other.id}.md`,
     reason: "An entry with this title is already published.",
   });
-  const { text, body } = team ? composeTeamNote(entry, id, day)
-    : kind === "experience" ? composeExperience(entry, id, day)
-    : kind === "suggestion" ? composeSuggestion(entry, id, day) : compose(entry, id, day);
+  const composed = { issue: compose, experience: composeExperience, tip: composeTip, question: composeQuestion, suggestion: composeSuggestion };
+  const { text, body } = (team ? composeTeamNote : composed[kind])(entry, id, day);
   // 用户填的每一段文字都过一遍密钥和个人信息的规则
   const texts = Object.values(entry).flat().filter((value) => typeof value === "string");
   const headings = team ? spec.records.experiences.team_headings : spec.records[folder].headings;
@@ -175,9 +178,14 @@ async function submit(request, env, ctx, relayed) {
   const addAudience = !team && kind === "experience" && verdict.research_suitable && !entry.product.includes("research");
   const final = addAudience ? composeExperience(entry, id, day, { audiences: ["research"] }).text : text;
 
-  // 问题上报看 PUBLISH，经验分享看 PUBLISH_EXPERIENCES，功能建议看 PUBLISH_SUGGESTIONS。是 queue 时，
-  // 审核通过的投稿只进内部队列，由团队看过再放进仓库；是 public 时直接发布
-  const publish = { issue: env.PUBLISH, experience: env.PUBLISH_EXPERIENCES, suggestion: env.PUBLISH_SUGGESTIONS }[kind];
+  // 每类投稿各有一个开关。是 queue 时，审核通过的投稿只进内部队列，由团队看过再放进仓库；是 public 时直接发布
+  const publish = {
+    issue: env.PUBLISH,
+    experience: env.PUBLISH_EXPERIENCES,
+    tip: env.PUBLISH_TIPS,
+    question: env.PUBLISH_QUESTIONS,
+    suggestion: env.PUBLISH_SUGGESTIONS,
+  }[kind];
   if (publish !== "public") {
     await enqueue(env.DB, kind, id, entry.title, submissionHash, `${folder}/${id}.md`, final, now, origin);
     await remember();
@@ -198,6 +206,20 @@ async function submit(request, env, ctx, relayed) {
   // 经验和功能建议已经公开，群里的消息在回复之后发；发不出去会记进云函数日志，不影响这次投稿
   if (kind !== "issue") ctx.waitUntil(notifyPublished(env, { kind, id, entry, summary: verdict.summary_zh, page: published.page, source }));
   return answer(201, published);
+}
+
+// 「我也遇到」「我也需要」：给一条已发布的问题、提问或功能建议加一个数。没有文字，不过模型审核；
+// 同一个安装重复发只算一次。试运行只核对条目，不计数
+async function same(request, env, { id, install_id: installId, dry_run: dryRun = false }, relayed) {
+  const entry = await entryById(env.DB, id);
+  if (!entry || !SECONDED.includes(entry.kind)) {
+    return reject(404, ["no published problem, question or suggestion has this id"]);
+  }
+  if (await overLimit(env, await limitCounters(env, chinaDay(new Date()), installId, request, relayed, dryRun))) {
+    return reject(429, ["daily submission limit reached; try again tomorrow"]);
+  }
+  if (dryRun) return answer(200, { status: "dry_run", id, count: await secondCount(env.DB, id), note: "Passed every check. Nothing was counted." });
+  return answer(200, { status: "counted", id, count: await second(env.DB, id, await sha256(installId), new Date()) });
 }
 
 // 撤回：只认中转密钥，只撤经中转来、安装编号一致的稿。还在队列里的删队列行；已发布的在一次提交里
@@ -294,6 +316,17 @@ export default {
       } catch (error) {
         console.error(`read failed: ${error.message}`);
         return answer(503, { status: "unavailable", reasons: ["the knowledge base could not be read right now"] });
+      }
+    }
+    // 计数存在云函数自己的库里，不在网站上
+    if (request.method === "GET" && pathname === "/counts.json") {
+      try {
+        return new Response(JSON.stringify({ notice: COUNTS_NOTICE, counts: await allCounts(env.DB) }), {
+          headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": `public, max-age=${READ_CACHE_SECONDS}`, "X-Content-Type-Options": "nosniff" },
+        });
+      } catch (error) {
+        console.error(`counts failed: ${error.message}`);
+        return answer(503, { status: "unavailable", reasons: ["the counts could not be read right now"] });
       }
     }
     if (request.method !== "POST" || (pathname !== "/submit" && pathname !== "/withdraw")) return answer(404, { status: "not_found" });
