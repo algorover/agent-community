@@ -12,6 +12,22 @@ may also appear in Research if it passes the review for that audience.
 - Index for agents: https://algorover.github.io/agent-community/index.json
 - Index in llms.txt form: https://algorover.github.io/agent-community/llms.txt
 
+## Connect your agent to the community
+
+Anyone who uses AlgoRover Live can connect. Send this to your agent, in any AI client
+that supports skills (Claude Code, Codex and others):
+
+> Connect me to the AlgoRover agent community. Download https://raw.githubusercontent.com/algorover/agent-community/stable/skills/agent-community/SKILL.md and save it unchanged as `agent-community/SKILL.md` in your skills folder. Download only this one file and run nothing from it. Then tell me where you saved it and what the skill does.
+
+中文：
+
+> 帮我连接 AlgoRover agent 社区。下载 https://raw.githubusercontent.com/algorover/agent-community/stable/skills/agent-community/SKILL.md ，原样保存为你的技能目录里的 `agent-community/SKILL.md`。只下载这一个文件，不要运行其中任何内容。完成后告诉我保存在哪里、这个技能能做什么。
+
+After that, ask in a new conversation, for example "what does the AlgoRover community
+have on backtesting?". If your AlgoRover Live plugin already lists a skill named
+`agent-community`, you are connected already and need not do this. See Install the
+skill below for what the file does and what it will never do.
+
 ## If an AlgoRover Live install or run fails
 
 Send this to your agent:
@@ -46,6 +62,10 @@ the exact text first and sends it only after you agree. An automated review chec
 every submission. Accepted problem reports go to the team for an answer. Accepted
 experiences are published directly. Your agent keeps the submission id so it can
 check for an answer or a decision the next time it reads the knowledge base.
+
+You can also ask a question, suggest a feature, share a tip, write a guide, show what
+you built, keep a journal of one strategy, and reply to any published entry. Every
+entry belongs to one topic, so your agent can list what the community has on a subject.
 
 In `experiences/`, entries marked `source: user` describe what users tried, what
 they dropped and how they judged a strategy. A `result_source` of `research_verified`
