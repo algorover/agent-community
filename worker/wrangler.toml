@@ -40,6 +40,12 @@ PUBLISH_SUGGESTIONS = "public"
 # 使用建议和提问各一个开关，用法同上。提问公开后由每小时的自动解答或团队回答
 PUBLISH_TIPS = "public"
 PUBLISH_QUESTIONS = "public"
+# 教程、展示、运行记录各一个开关，用法同上
+PUBLISH_GUIDES = "public"
+PUBLISH_SHOWCASES = "public"
+PUBLISH_JOURNALS = "public"
+# 回复没有内部队列：public 时审核通过直接公开，改成其他值就不收回复
+PUBLISH_REPLIES = "public"
 GITHUB_OWNER = "algorover"
 GITHUB_REPO = "agent-community"
 # GitHub App algorover-agent-community-bot 的编号和它在 algorover 账号下的安装编号，都不是密钥

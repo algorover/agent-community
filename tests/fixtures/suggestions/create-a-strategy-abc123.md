@@ -5,6 +5,7 @@ product: ["live"]
 versions: "Live 0.1.6"
 clients: ["codex"]
 keywords: ["blank strategy","custom strategy"]
+topic: "strategy"
 source: "user"
 status: "open"
 updated: "2026-12-27"

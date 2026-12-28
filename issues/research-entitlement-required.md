@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [ENTITLEMENT_REQUIRED]
 keywords: [research, strategy not available, strategy not offered]
 actions: [search_catalog]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-17"

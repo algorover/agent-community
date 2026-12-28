@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [AUTHENTICATION_REQUIRED]
 keywords: [research, authorization expired, reconnect research, not signed in, oauth]
 actions: [reconnect_research, retry_same_call]
+topic: client
 source: official
 status: verified
 updated: "2026-12-17"

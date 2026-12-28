@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [channel_unavailable, DEPTH_ZERO_SELF_SIGNED_CERT, SELF_SIGNED_CERT_IN_CHAIN, UNABLE_TO_VERIFY_LEAF_SIGNATURE, UNABLE_TO_GET_ISSUER_CERT_LOCALLY, CERT_HAS_EXPIRED, ERR_SSL_WRONG_VERSION_NUMBER]
 keywords: [install fails, download fails, certificate, https scanning, corporate gateway, antivirus]
 actions: [diagnose, user_manual_step, retry_same_call]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"

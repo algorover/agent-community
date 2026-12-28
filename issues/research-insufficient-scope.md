@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [INSUFFICIENT_SCOPE]
 keywords: [research, missing permission, "research:run", "research:read", "research:delete", reconnect research]
 actions: [reconnect_research, retry_same_call]
+topic: client
 source: official
 status: verified
 updated: "2026-12-17"

@@ -8,6 +8,7 @@ strategy: "Volume and return ranks"
 method: "I ranked candidates by 90-day Sharpe after applying the same profitability, frequency and cost checks to both historical windows."
 keywords: ["NVDA","volume rank","return rank","signal comparison"]
 result_type: "backtest"
+topic: "strategy"
 source: "user"
 status: "self_reported"
 updated: "2026-12-25"

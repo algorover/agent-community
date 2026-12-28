@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [PREPARATION_EXPIRED]
 keywords: [research, backtest preview expired, prepared input expired, start backtest]
 actions: [prepare_backtest]
+topic: backtest
 source: official
 status: verified
 updated: "2026-12-17"

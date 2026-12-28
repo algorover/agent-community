@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [PAPER_QUEUE_FULL]
 keywords: [research, paper trading, queue full, short candle interval, try later]
 actions: [wait, retry_same_call]
+topic: live_run
 source: official
 status: verified
 updated: "2026-12-17"

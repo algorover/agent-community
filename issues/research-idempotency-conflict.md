@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [IDEMPOTENCY_CONFLICT]
 keywords: [research, request key, idempotency key, start backtest, paper session]
 actions: [prepare_backtest]
+topic: backtest
 source: official
 status: verified
 updated: "2026-12-17"

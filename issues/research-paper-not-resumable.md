@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [PAPER_NOT_RESUMABLE]
 keywords: [research, paper trading, cannot simulate candle by candle, timers, start-up check]
 actions: [search_catalog]
+topic: live_run
 source: official
 status: verified
 updated: "2026-12-17"

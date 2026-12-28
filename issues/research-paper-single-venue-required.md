@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [PAPER_SINGLE_VENUE_REQUIRED]
 keywords: [research, paper trading, several venues, one venue only]
 actions: [read_strategy, search_catalog]
+topic: live_run
 source: official
 status: verified
 updated: "2026-12-17"

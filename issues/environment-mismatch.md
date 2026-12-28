@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [environment_mismatch, message=environment_mismatch]
 keywords: [dashboard link, wrong environment, another plugin is ready, plugin_id]
 actions: [status, start_runtime]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"

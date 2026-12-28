@@ -8,6 +8,7 @@ strategy: "Close-price rank change"
 method: "I compared the research exit with the quantity-weighted price of all fills belonging to the native closing order."
 keywords: ["GOOGL","price rank","partial fills","weighted average price"]
 result_type: "backtest"
+topic: "live_run"
 source: "user"
 status: "self_reported"
 updated: "2026-12-25"

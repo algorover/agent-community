@@ -7,6 +7,7 @@ exchanges: ["binance"]
 strategy: ""
 keywords: ["DOGEUSDT perpetual","4-hour breakout","15-minute execution","low trade frequency","trading costs","drawdown","backtest validation"]
 result_type: "backtest"
+topic: "backtest"
 source: "user"
 status: "self_reported"
 updated: "2026-12-15"

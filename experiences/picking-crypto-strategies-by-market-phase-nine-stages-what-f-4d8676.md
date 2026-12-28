@@ -8,6 +8,7 @@ strategy: "Several catalog strategies, named by Strategy ID in Path, Result and 
 method: "A change was kept only if it met pass lines written down beforehand; in later stages it also had to pass on a second batch of dates not used to choose it."
 keywords: ["market regime","strategy selection","strategy switching","low volatility","limit order strategies","parameter tuning","overfitting","out-of-sample check","win rate vs payoff","backtest design"]
 result_type: "backtest"
+topic: "strategy"
 source: "user"
 status: "self_reported"
 updated: "2026-12-24"

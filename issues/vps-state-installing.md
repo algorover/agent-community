@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [state=installing, installing]
 keywords: [vps, deploy to vps, still installing, download progress, deployed]
 actions: [wait, retry_same_call]
+topic: server
 source: official
 status: verified
 updated: "2026-12-12"

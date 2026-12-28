@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [password_attempts_exhausted, password_rejected, password_required]
 keywords: [vps, deploy to vps, ssh password, password rejected]
 actions: [user_manual_step, retry_same_call]
+topic: server
 source: official
 status: verified
 updated: "2026-12-12"

@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [RESEARCH_DELETION_PENDING]
 keywords: [research, data deletion in progress, cannot sign in, cannot authorize]
 actions: [wait, reconnect_research]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-17"

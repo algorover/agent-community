@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [custom_market_unsupported]
 keywords: [custom strategy, change market, change symbol, several exchanges, unsupported exchange]
 actions: [user_manual_step]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-12"

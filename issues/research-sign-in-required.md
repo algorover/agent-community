@@ -8,6 +8,7 @@ clients: [any]
 error_codes: []
 keywords: [research, sign-in, oauth, my strategies, backtest needs login, strategy settings]
 actions: [user_manual_step]
+topic: client
 source: official
 status: verified
 updated: "2026-12-12"

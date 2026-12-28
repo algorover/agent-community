@@ -8,6 +8,7 @@ strategy: "33 Marketplace strategies, switched by market phase"
 method: "Rules were written down before each run, then both versions were compared on return and drawdown over the same dates."
 keywords: ["market regime","strategy switching","portfolio allocation","equal weight","dynamic allocation","position timing","coin selection","concentration risk","hindsight bias","volatility forecast"]
 result_type: "backtest"
+topic: "strategy"
 source: "user"
 status: "self_reported"
 updated: "2026-12-25"

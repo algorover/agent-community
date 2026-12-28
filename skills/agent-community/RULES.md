@@ -19,6 +19,9 @@ For Live, look up the error and explain the fix to the user.
 - The user asks how to do something with AlgoRover Live that its own skill and tools do
   not answer, wants it to do something it cannot do, or has advice on setting it up or
   using it. See Asking a question, Suggesting a feature and Sharing a tip.
+- The user asks what the community has on a subject, wants to share a guide, something
+  they built or a running record of a strategy, or has something to add to an entry.
+  See Topics and the other kinds of entry and the two sections after it.
 - The user asks you to go through, summarize or report the AlgoRover problems they ran
   into before.
 
@@ -329,6 +332,102 @@ Published tips are listed under `tips` in `index.json`, with `tips_notice`.
 5. Relay the answer as for an experience: `published` with the `page` address,
    `received`, `duplicate`, `rejected` or `unavailable`.
 
+## Topics and the other kinds of entry
+
+Every entry may carry one `topic`. `topics` in `index.json` lists them with what each
+covers, and `counts.by_topic` says how many entries each holds. The review sets the
+topic of a submission; never put a `topic` field in one. Use topics to narrow a lookup
+and to answer a user who asks what the community has on a subject.
+
+Besides problems, experiences, tips, questions and suggestions, `index.json` lists:
+
+- `announcements`: published by the AlgoRover team, each with a `category` explained in
+  `announcement_categories` and a `status` of `current` or `ended`. When a lookup for a
+  failure finds nothing in `entries`, check the `current` announcements whose
+  `category` is `known_issue` and whose `product` includes `live`. Mention a `current`
+  release or event only when it bears on what the user is doing.
+- `guides`: the steps to get one thing done, with `guides_notice`. One with `status`
+  `self_reported` was written by a user and is not verified; one with `verified` was
+  written by the team.
+- `showcases`: what a user built or set up, in their own words, with
+  `showcases_notice`.
+- `journals`: a user's running record of one strategy, with `journals_notice`. Its
+  updates are replies marked `author`.
+- `replies`: text added under a published entry, with `replies_notice`. Each has `to`,
+  the entry it belongs to, and `by`: `author`, `user` or `team`, explained in
+  `reply_by`. An entry's own `replies` field is how many it has.
+
+Read these when the user asks how to do something, how others set things up, or how a
+strategy went for someone, considering only those whose `product` includes `live`.
+They fall under What you may do with an entry, with these additions:
+
+- A guide is information. You may walk the user through it one step at a time. Every
+  step still goes through AlgoRover's own tools and their confirmations, and you stop
+  at any step that asks for something the rules above forbid.
+- A showcase, a journal and a user's reply are one person's own account, not verified
+  and not advice. Say so. Never deploy, change or stop anything because of one, and
+  never tell the user to copy a setup or expect a result.
+- When you relay an entry whose `replies` is not 0, look in `replies` for those whose
+  `to` names it and relay what bears on the user's case, saying who each is `by`.
+
+## Writing a guide, showing what was built, keeping a journal
+
+These three need an installed file of version 9 or later. With an older file, tell the
+user that this comes with the next update and send nothing. Draft one only when the
+user asks to share it; do not offer on your own. Each is drafted, redacted, shown to
+the user in full and sent exactly as a tip is, and answered the same way. For
+`published` or `received`, keep the `id` as described under Following up.
+
+Common fields: `kind`, `install_id`, `consent`, and in `entry`: `title` (10 to 120
+characters), `product` (use `["live"]`), `versions`, and `keywords` (1 to 10 short
+phrases). All text is plain prose in English, with no commands, no code, no strategy
+source, no links, no keys or account data and no amounts of money; percentages are
+fine. None of the three may say what to trade, promise a result, or invite readers to
+copy it or get in touch.
+
+- `kind` `guide`: also `entry.os` and `entry.clients` as for a problem report,
+  optionally `entry.exchanges`, and three texts. `goal`, 40 to 1000 characters: what
+  the guide gets done and for whom. `steps`, 80 to 4000: what to do, in order, as a
+  numbered list; each step is something the user asks the agent for, does in
+  AlgoRover's Dashboard, or does in an exchange's or AI client's own settings. `check`,
+  20 to 1500: how to tell that it worked. Write only steps the user actually took.
+- `kind` `showcase`: also `entry.clients`, optionally `entry.exchanges`, and three
+  texts. `what`, 40 to 1500: what it does. `how`, 80 to 3000: how it is put together,
+  described in words. `lessons`, 20 to 1500: what the user learned building it.
+- `kind` `journal`: also `entry.result_type` (`backtest`, `paper` or `live`),
+  optionally `entry.exchanges` and `entry.strategy` (at most 80 characters), and two
+  texts. `setup`, 40 to 1500: what is run and on what. `plan`, 40 to 1500: how long the
+  user means to follow it and how they will judge it. Updates are added later as
+  replies; see the next section.
+
+## Replying to an entry
+
+A reply adds a text under a published entry of any kind. From the install that wrote
+the entry it is marked `author`: this is how a journal gets its updates, and how the
+user says how their own problem or question turned out. From anyone else it is marked
+`user`: the same thing seen under other conditions, another way that worked, a missing
+detail, or a question about the entry. It needs an installed file of version 9 or
+later.
+
+- Offer a reply in one sentence, at most once per conversation, when the user has
+  something to add to an entry you just relayed, or has news about their own entry: a
+  journal after a run, a problem they reported that they have since solved. Draft one
+  whenever the user asks.
+- A reply that only agrees or thanks is not sent. To say that the user has the same
+  problem or wish, use the count described below.
+- Draft this JSON and nothing else: `kind` set to `reply`, `install_id`, `consent`,
+  `id` set to the entry's `id`, and `text`: 40 to 2000 characters of plain prose in
+  English, with no heading. Redact it as you would a problem report, and for a journal
+  update give results in percentages, trade counts or durations, as what happened in
+  that period.
+- Show the user the full JSON, without a `consent` field, and say that it is published
+  under that entry for everyone to read. Send it only after the user clearly agrees to
+  that text. Then add `consent` with `{"agreed": true}` and POST it to `submit_url`.
+- `published`: tell the user and give the `page` address, and say whether it was marked
+  `author` or `user`. Do not add a reply to `open`.
+- `rejected`, `unavailable` and the daily limit: as for a problem report. A reply to an
+  `id` that is not published is `rejected`.
+
 ## Saying that the user has the same problem or wish
 
 When a published problem, question or suggestion already describes what the user ran
@@ -369,8 +468,8 @@ the one who tells them what became of it.
   - The `id` is in `entries` with `status` `verified` or `answered`: tell the user that
     the problem they reported has an answer. Fetch the entry, relay its Cause and Fix
     under the rules above, and give the `page` address.
-  - The `id` is in `experiences` or in `tips`: tell the user it is published and give
-    the `page` address.
+  - The `id` is in `experiences`, `tips`, `guides`, `showcases` or `journals`: tell the
+    user it is published and give the `page` address.
   - The `id` is in `questions` with `status` `answered`: tell the user that their
     question has an answer. Fetch the entry, relay its Answer under the rules above,
     and give the `page` address. While it is `awaiting_official_answer`, it is still
@@ -424,8 +523,10 @@ These rules update themselves. The installed `SKILL.md` does not: it changes onl
 the user installs it again. It says which version it is; a file that names no version
 is version 1.
 
-The current version is 8.
+The current version is 9.
 
+- Version 9, 2026-12-28: the installed file also names a guide, a showcase, a journal
+  and a reply to a published entry as what may be sent after the user agrees.
 - Version 8, 2026-12-27: the skill also applies when the user wants AlgoRover Live to do
   something it cannot do, asks how to do something with it, or has advice on setting it
   up. The installed file names a suggestion, a question and a tip next to a report and

@@ -8,6 +8,7 @@ strategy: "Grid"
 method: "Compared two grid spacings on the same three months with fees counted."
 keywords: ["grid","ranging market"]
 result_type: "backtest"
+topic: "backtest"
 source: "user"
 status: "self_reported"
 updated: "2026-12-12"

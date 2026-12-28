@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [venue_code]
 keywords: [api key, credentials test, warnings, cannot start strategy, authentication error, starting capital]
 actions: [test_credentials, user_manual_step]
+topic: exchange
 source: official
 status: verified
 updated: "2026-12-12"

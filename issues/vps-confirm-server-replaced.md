@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [confirm_server_replaced]
 keywords: [vps, deploy to vps, host key changed, server reinstalled, reset_host_key]
 actions: [user_manual_step, retry_same_call]
+topic: server
 source: official
 status: verified
 updated: "2026-12-12"

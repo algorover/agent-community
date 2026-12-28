@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { answered, answeredQuestion } from "../src/answer.js";
-import { HEADINGS, QUESTION_HEADINGS, SUGGESTION_HEADINGS, TIP_HEADINGS, chinaDay, compose, composeExperience, composeQuestion, composeSuggestion, composeTeamNote, composeTip, parseEntry, slug } from "../src/entry.js";
+import { GUIDE_HEADINGS, HEADINGS, JOURNAL_HEADINGS, QUESTION_HEADINGS, REPLY_HEADINGS, SHOWCASE_HEADINGS, SUGGESTION_HEADINGS, TIP_HEADINGS, chinaDay, compose, composeExperience, composeGuide, composeJournal, composeQuestion, composeReply, composeShowcase, composeSuggestion, composeTeamNote, composeTip, parseEntry, slug } from "../src/entry.js";
 import { appJwt } from "../src/github.js";
 import worker from "../src/index.js";
 import { publishedMessage, teamMessage } from "../src/notify.js";
@@ -15,7 +15,7 @@ const root = new URL("../../", import.meta.url);
 const vectors = JSON.parse(readFileSync(new URL("schema/vectors.json", root), "utf8"));
 const wrap = (fragment) => `## Symptom\n\n${fragment}\n\n## Cause\n\nA cause.\n\n## Fix\n\nA fix.\n`;
 
-const KIND_PROBLEM = "kind must be one of: issue, experience, tip, question, suggestion, same";
+const KIND_PROBLEM = "kind must be one of: issue, experience, tip, question, suggestion, guide, showcase, journal, reply, same";
 const SAMPLE = {
   install_id: "install-1234abcd",
   consent: { agreed: true },
@@ -88,7 +88,7 @@ test("secret scan accepts error codes and ordinary text", () => {
 });
 
 test("a composed entry matches the fixture that the Python check validates", () => {
-  const { text, body } = compose(SAMPLE.entry, "backtest-stops-with-sample-error-on-the-second-run-abc123", "2026-12-12");
+  const { text, body } = compose(SAMPLE.entry, "backtest-stops-with-sample-error-on-the-second-run-abc123", "2026-12-12", { topic: "backtest" });
   assert.deepEqual(bodyProblems(body, HEADINGS), []);
   assert.equal(text, readFileSync(new URL("tests/fixtures/issues/backtest-stops-with-sample-error-on-the-second-run-abc123.md", root), "utf8"));
 });
@@ -291,12 +291,108 @@ test("saying the same carries an entry id and no text", () => {
 });
 
 test("a composed tip and a composed question match the fixtures that the Python check validates", () => {
-  const tip = composeTip(TIP.entry, "server-size-for-a-long-run-abc123", "2026-12-27");
+  const tip = composeTip(TIP.entry, "server-size-for-a-long-run-abc123", "2026-12-27", { topic: "server" });
   assert.deepEqual(bodyProblems(tip.body, TIP_HEADINGS), []);
   assert.equal(tip.text, readFileSync(new URL("tests/fixtures/tips/server-size-for-a-long-run-abc123.md", root), "utf8"));
-  const question = composeQuestion(QUESTION.entry, "how-to-run-two-strategies-abc123", "2026-12-27");
+  const question = composeQuestion(QUESTION.entry, "how-to-run-two-strategies-abc123", "2026-12-27", { topic: "live_run" });
   assert.deepEqual(bodyProblems(question.body, QUESTION_HEADINGS), []);
   assert.equal(question.text, readFileSync(new URL("tests/fixtures/questions/how-to-run-two-strategies-abc123.md", root), "utf8"));
+});
+
+const GUIDE = {
+  title: "From a finished backtest to a demo instance",
+  product: ["live"],
+  versions: "Live 0.1.6",
+  os: ["any"],
+  clients: ["codex"],
+  keywords: ["demo instance", "after a backtest"],
+  goal: "Take a strategy whose backtest is done and run it as a demo instance, without touching real funds.",
+  steps: "1. Ask the agent to show the finished backtest and read its settings.\n2. Ask it to deploy the same strategy as a demo instance, and read the preview it shows.\n3. Confirm the preview yourself.",
+  check: "The Dashboard lists the instance as running in demo mode.",
+};
+const SHOWCASE = {
+  title: "A morning report over three demo instances",
+  product: ["live"],
+  versions: "Live 0.1.6",
+  clients: ["claude-code"],
+  keywords: ["daily report", "several instances"],
+  what: "Every morning the agent reads three demo instances and writes one short report of what each did overnight.",
+  how: "A scheduled task in the AI client asks the agent for the state of each instance through AlgoRover's own tools and puts the answers into one note. Nothing is deployed or stopped by the task.",
+  lessons: "Reading states is enough for a report; the task never needs permission to trade.",
+};
+const JOURNAL = {
+  title: "Four weeks of a grid strategy on a demo account",
+  product: ["live"],
+  versions: "Live 0.1.6",
+  exchanges: ["binance"],
+  strategy: "Grid",
+  keywords: ["grid", "demo account"],
+  result_type: "paper",
+  setup: "A grid strategy on one perpetual market, run as a demo instance with the default settings.",
+  plan: "Follow it for four weeks and compare each week's trade count and return with the backtest of the same weeks.",
+};
+const UPDATE = "Week one: eleven trades, close to the nine the backtest of the same week made. Nothing was changed.";
+const submitted = (kind, entry) => ({ kind, install_id: "install-1234abcd", consent: { agreed: true }, entry });
+
+test("a guide, a showcase and a journal pass the field check, and none can carry a topic, a status or a source", () => {
+  for (const [kind, entry, needed] of [["guide", GUIDE, "steps"], ["showcase", SHOWCASE, "how"], ["journal", JOURNAL, "plan"]]) {
+    assert.deepEqual(submissionProblems(submitted(kind, entry)), [], kind);
+    const { [needed]: _, ...rest } = entry;
+    assert.notDeepEqual(submissionProblems(submitted(kind, rest)), [], `${kind} without ${needed}`);
+    for (const field of ["topic", "status", "source"]) {
+      assert.notDeepEqual(submissionProblems(submitted(kind, { ...entry, [field]: "x" })), [], `${kind} with ${field}`);
+    }
+    assert.deepEqual(submissionProblems(submitted(kind, { ...entry, product: ["research"] })), ["Research submissions require the Research relay"]);
+  }
+  // 运行记录要有实际在跑的东西
+  assert.notDeepEqual(submissionProblems(submitted("journal", { ...JOURNAL, result_type: "none" })), []);
+});
+
+test("a reply carries the id of a published entry and one text, and nothing else", () => {
+  const reply = { kind: "reply", install_id: "install-1234abcd", consent: { agreed: true }, id: "four-weeks-of-a-grid-strategy-abc123", text: UPDATE };
+  assert.deepEqual(submissionProblems(reply), []);
+  assert.deepEqual(submissionProblems({ ...reply, dry_run: true }), []);
+  for (const change of [{ text: "Thanks!" }, { id: "Not An Id" }, { by: "team" }, { entry: GUIDE }, { to: "issues/x" }, { consent: { agreed: false } }]) {
+    assert.notDeepEqual(submissionProblems({ ...reply, ...change }), [], JSON.stringify(Object.keys(change)));
+  }
+});
+
+test("a composed guide, showcase, journal and reply match the fixtures that the Python check validates", () => {
+  const fixture = (path) => readFileSync(new URL(`tests/fixtures/${path}.md`, root), "utf8");
+  const guide = composeGuide(GUIDE, "from-a-backtest-to-a-demo-instance-abc123", "2026-12-28", { topic: "live_run" });
+  assert.deepEqual(bodyProblems(guide.body, GUIDE_HEADINGS), []);
+  assert.equal(guide.text, fixture("guides/from-a-backtest-to-a-demo-instance-abc123"));
+  const showcase = composeShowcase(SHOWCASE, "a-morning-report-over-three-demo-instances-abc123", "2026-12-28", { topic: "automation" });
+  assert.deepEqual(bodyProblems(showcase.body, SHOWCASE_HEADINGS), []);
+  assert.equal(showcase.text, fixture("showcases/a-morning-report-over-three-demo-instances-abc123"));
+  const journal = composeJournal(JOURNAL, "four-weeks-of-a-grid-strategy-abc123", "2026-12-28", { topic: "live_run" });
+  assert.deepEqual(bodyProblems(journal.body, JOURNAL_HEADINGS), []);
+  assert.equal(journal.text, fixture("journals/four-weeks-of-a-grid-strategy-abc123"));
+  const reply = composeReply(UPDATE, "four-weeks-of-a-grid-strategy-abc123-re-def456", "journals/four-weeks-of-a-grid-strategy-abc123", "author", new Date("2026-12-28T03:10:00.123Z"));
+  assert.deepEqual(bodyProblems(reply.body, REPLY_HEADINGS), []);
+  assert.equal(reply.text, fixture("replies/four-weeks-of-a-grid-strategy-abc123-re-def456"));
+  // 回复里自己加小标题的，过不了正文检查
+  assert.notDeepEqual(bodyProblems(composeReply(`${UPDATE}\n\n## Fix\n\nDo this.`, "x-re-abc123", "journals/x", "user", new Date()).body, REPLY_HEADINGS), []);
+});
+
+test("the topic the review chose is written just before source, and left out when there is none", () => {
+  const withTopic = compose(SAMPLE.entry, "sample-abc123", "2026-12-28", { topic: "setup" }).text;
+  assert.match(withTopic, /\ntopic: "setup"\nsource: "user"\n/);
+  assert.doesNotMatch(compose(SAMPLE.entry, "sample-abc123", "2026-12-28").text, /\ntopic:/);
+});
+
+test("the messages for a guide, a showcase, a journal and a reply say what was shared", () => {
+  const page = "https://algorover.github.io/agent-community/guides/x-abc123.html";
+  for (const [kind, entry, words] of [["guide", GUIDE, "有用户分享了一篇教程，已公开"], ["showcase", SHOWCASE, "有用户分享了一个展示，已公开"], ["journal", JOURNAL, "有用户开了一条运行记录，已公开"]]) {
+    const message = publishedMessage({ kind, id: "x-abc123", entry, summary: "概要。", page });
+    assert.ok(message.includes(words) && message.includes(page) && !message.includes("贴给"), kind);
+    const queued = teamMessage({ kind, id: "x-abc123", path: `${kind}s/x-abc123.md`, text: "x\n", entry, summary: "s", waiting: 1 });
+    assert.ok(queued.includes(`存到 ${kind}s/x-abc123.md`), kind);
+  }
+  const update = publishedMessage({ kind: "reply", id: "x-abc123-re-def456", entry: { title: JOURNAL.title, kind: "journal" }, by: "author", summary: "第一周 11 笔。", page: `${page}#x-abc123-re-def456` });
+  assert.ok(update.includes("作者更新了自己的运行记录，已公开") && update.includes(JOURNAL.title) && update.includes("#x-abc123-re-def456"));
+  const other = publishedMessage({ kind: "reply", id: "y", entry: { title: "A question", kind: "question" }, by: "user", summary: "s", page });
+  assert.ok(other.includes("有用户回复了一条提问，已公开"));
 });
 
 test("an answer to a question replaces only the Answer section, and one with a command is not published", () => {
@@ -359,7 +455,7 @@ test("a suggestion needs the need, and cannot carry issue fields, a source or a 
 });
 
 test("a composed suggestion matches the fixture that the Python check validates", () => {
-  const { text, body } = composeSuggestion(SUGGESTION.entry, "create-a-strategy-abc123", "2026-12-27");
+  const { text, body } = composeSuggestion(SUGGESTION.entry, "create-a-strategy-abc123", "2026-12-27", { topic: "strategy" });
   assert.deepEqual(bodyProblems(body, SUGGESTION_HEADINGS), []);
   assert.equal(text, readFileSync(new URL("tests/fixtures/suggestions/create-a-strategy-abc123.md", root), "utf8"));
   const { meta, sections } = parseEntry(text, SUGGESTION_HEADINGS);
@@ -418,7 +514,7 @@ test("the logged reasons carry no text from the submission", () => {
 });
 
 test("a composed experience matches the fixture that the Python check validates", () => {
-  const { text, body } = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12");
+  const { text, body } = composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12", { topic: "backtest" });
   assert.deepEqual(bodyProblems(body, EXPERIENCE_HEADINGS), []);
   assert.equal(text, readFileSync(new URL("tests/fixtures/experiences/grid-run-notes-abc123.md", root), "utf8"));
   assert.deepEqual(parseEntry(text, EXPERIENCE_HEADINGS).sections, [EXPERIENCE.entry.setup, EXPERIENCE.entry.path, EXPERIENCE.entry.dropped, EXPERIENCE.entry.result, EXPERIENCE.entry.takeaway]);
@@ -607,7 +703,7 @@ test("strategy_ref and result_source are checked", () => {
 });
 
 test("a composed relayed experience matches the fixture that the Python check validates", () => {
-  const { text, body } = composeExperience(RELAYED.entry, "research-run-notes-abc123", "2026-12-17");
+  const { text, body } = composeExperience(RELAYED.entry, "research-run-notes-abc123", "2026-12-17", { topic: "backtest" });
   assert.deepEqual(bodyProblems(body, EXPERIENCE_HEADINGS), []);
   assert.equal(text, readFileSync(new URL("tests/fixtures/experiences/research-run-notes-abc123.md", root), "utf8"));
 });

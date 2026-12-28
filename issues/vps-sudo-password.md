@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [sudo_password, allow_not_durable=true]
 keywords: [vps, deploy to vps, sudo, linger, stops when logged out]
 actions: [user_manual_step, retry_same_call]
+topic: server
 source: official
 status: verified
 updated: "2026-12-12"

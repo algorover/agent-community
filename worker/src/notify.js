@@ -64,7 +64,14 @@ const KINDS = {
   tip: { subject: "用户分享了一条使用建议", label: "用户使用建议", steps: experienceSteps, facts: (entry) => [`系统和客户端：${entry.os.join("、")}，${entry.clients.join("、")}`, `作者自己用过：${entry.tested === "used" ? "是" : "否"}`] },
   question: { subject: "用户提了一个问题", label: "用户提问", steps: questionSteps, facts: (entry) => [`客户端：${entry.clients.join("、")}`] },
   suggestion: { subject: "用户提了一条功能建议", label: "用户功能建议", steps: suggestionSteps, facts: (entry) => [`客户端：${entry.clients.join("、")}`] },
+  guide: { subject: "用户分享了一篇教程", label: "用户教程", steps: experienceSteps, facts: (entry) => [`系统和客户端：${entry.os.join("、")}，${entry.clients.join("、")}`] },
+  showcase: { subject: "用户分享了一个展示", label: "用户展示", steps: experienceSteps, facts: (entry) => [`客户端：${entry.clients.join("、")}`] },
+  journal: { subject: "用户开了一条运行记录", label: "用户运行记录", steps: experienceSteps, facts: (entry) => [`结果类型：${entry.result_type}`] },
 };
+// 直接公开时短消息里的叫法
+const PUBLISHED = { experience: "有用户分享了一条经验", tip: "有用户分享了一条使用建议", guide: "有用户分享了一篇教程", showcase: "有用户分享了一个展示", journal: "有用户开了一条运行记录" };
+// 回复消息里对所回复条目的叫法
+const NAMES = { issue: "问题", experience: "经验", tip: "使用建议", question: "提问", suggestion: "功能建议", guide: "教程", showcase: "展示", journal: "运行记录", announcement: "官方公告" };
 const TEAM_NOTE = { ...KINDS.experience, subject: "团队的自动任务投了一篇策略介绍", label: "团队策略介绍" };
 
 // 发到飞书群的提醒：上半段给人看，下半段可以整段贴给维护人员本机的 AI
@@ -89,7 +96,7 @@ ${text}</entry>`;
 }
 
 // 经验分享过审后直接公开时发的短消息：只告诉群里有人分享了什么，不需要谁处理
-export function publishedMessage({ kind = "experience", id, entry, summary, page, source = "user" }) {
+export function publishedMessage({ kind = "experience", id, entry, summary, page, source = "user", by }) {
   // 功能建议和提问公开之后还等团队答复，消息后面带上给维护人员本机 AI 的步骤
   if (kind === "suggestion" || kind === "question") {
     const question = kind === "question";
@@ -106,7 +113,16 @@ ${question ? "\n每小时的自动解答会先按公开的插件说明试答，�
 请帮我${question ? "解答 AlgoRover agent社区里的一条用户提问" : "答复 AlgoRover agent社区里的一条用户功能建议"}，编号 ${id}。
 ${(question ? questionAnswerSteps : answerSteps)(id)}`;
   }
-  const subject = source === "team" ? "团队的自动任务投了一篇策略介绍" : kind === "tip" ? "有用户分享了一条使用建议" : "有用户分享了一条经验";
+  // 回复：说明回的是哪一条，是不是条目作者自己写的
+  if (kind === "reply") {
+    return `【agent社区】${by === "author" ? "作者更新了自己的" : "有用户回复了一条"}${NAMES[entry.kind]}，已公开
+
+${summary}
+
+所回复的条目：${entry.title}
+${page}`;
+  }
+  const subject = source === "team" ? "团队的自动任务投了一篇策略介绍" : PUBLISHED[kind];
   return `【agent社区】${subject}，已公开
 
 ${summary}

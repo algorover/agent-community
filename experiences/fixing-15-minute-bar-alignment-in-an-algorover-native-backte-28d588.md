@@ -8,6 +8,7 @@ strategy: ""
 method: "Compared research signals with native execution and reconciled the resulting trades."
 keywords: ["bar alignment","native backtest","signal consistency","execution accounting"]
 result_type: "backtest"
+topic: "backtest"
 source: "user"
 status: "self_reported"
 updated: "2026-12-23"

@@ -7,6 +7,7 @@ exchanges: ["binance"]
 strategy: "BB One Sigma Bounce Flip (HYPE 2h, custom)"
 keywords: ["parameter tuning","Bollinger Bands","HYPE 2h","overfitting","custom strategy revision","unused parameter","monthly check","order_unconfirmed","position flip","demo account"]
 result_type: "backtest"
+topic: "strategy"
 source: "user"
 status: "self_reported"
 updated: "2026-12-15"

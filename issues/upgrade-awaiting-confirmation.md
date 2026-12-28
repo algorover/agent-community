@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [state=awaiting_confirmation, awaiting_confirmation, deferred]
 keywords: [upgrade, running strategies pause, stop_and_continue, defer, switch.jobs]
 actions: [user_manual_step, retry_same_call]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"

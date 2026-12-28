@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [SERVICE_MAINTENANCE]
 keywords: [research, maintenance, service paused, try again later]
 actions: [wait, retry_same_call]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-17"

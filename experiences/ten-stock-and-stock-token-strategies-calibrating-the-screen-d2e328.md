@@ -8,6 +8,7 @@ strategy: ""
 method: "Kept a candidate only if every window and the older part of the longest window were profitable, most neighbouring parameters also passed, and it beat an always-in baseline"
 keywords: ["US stocks","Alpaca","tokenized stocks","long short basket","intraday","simulator calibration","drift baseline","turnover","backtest windows"]
 result_type: "backtest"
+topic: "backtest"
 source: "user"
 status: "self_reported"
 updated: "2026-12-21"

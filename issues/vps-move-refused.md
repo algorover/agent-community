@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [trading_work_open, runtime_in_use]
 keywords: [vps, move runtime, deploy refused, running strategies, open work]
 actions: [user_manual_step, retry_same_call]
+topic: server
 source: official
 status: verified
 updated: "2026-12-12"

@@ -74,6 +74,26 @@ without a model review; the table `seconds` stores the entry id and the SHA-256 
 install id. `GET /counts.json` returns every count. The hourly registry job drops the
 counts of entries that are no longer published.
 
+The review also returns one `topic` for every submission, from `topics` in
+`schema/entries.json`, and the function writes it into the entry. A submission cannot
+carry a topic of its own.
+
+A guide (`kind: "guide"`), a showcase (`kind: "showcase"`) and a journal
+(`kind: "journal"`) work like a tip: their switches are `PUBLISH_GUIDES`,
+`PUBLISH_SHOWCASES` and `PUBLISH_JOURNALS`, `public` for now, and an accepted one is
+committed to `guides/`, `showcases/` or `journals/` with a short Lark message.
+Announcements have no submission; maintainers add them to the repository.
+
+A reply (`kind: "reply"`) carries the `id` of a published entry and one `text`. It
+passes the body rules and its own model review, which reads the entry it replies to,
+and is committed to `replies/<entry id>-re-<hash>.md`. `PUBLISH_REPLIES` is `public`;
+any other value closes replies, there is no queue for them. The table `owners` keeps
+the SHA-256 of the install id for every entry the function took in, so that a reply
+from the same install is marked `by: author`; this is how a journal gets its updates.
+The table `replies` records which reply belongs to which entry: withdrawing an entry
+deletes its replies in the same commit, and the hourly job keeps the table in step with
+the site's index.
+
 The id is the title's slug plus the first six hex digits of the SHA-256 of the lowercased
 title, so one title is always one file. GitHub refuses to create a file that exists, which
 settles two submissions with the same title arriving together.
@@ -213,9 +233,9 @@ the existing database, run each statement with
     ALTER TABLE queue ADD COLUMN origin TEXT;
     ALTER TABLE queue ADD COLUMN install_id TEXT;
 
-The table `seconds` came later. On a database that does not have it, run the
-`CREATE TABLE IF NOT EXISTS seconds` statement from `schema.sql` the same way before
-deploying.
+The tables `seconds`, `owners` and `replies` came later. On a database that does not
+have one of them, run its `CREATE TABLE IF NOT EXISTS` statement from `schema.sql` the
+same way before deploying.
 
 ## Where it runs
 

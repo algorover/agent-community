@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [state=update_required, update_required]
 keywords: [update required, old runtime, previous_lifecycle, lower version number]
 actions: [status, start_runtime]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"

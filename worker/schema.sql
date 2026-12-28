@@ -29,6 +29,19 @@ CREATE TABLE IF NOT EXISTS entries (
   install_id TEXT
 );
 
+-- 经云函数发布的条目的作者：安装编号的 SHA-256，不存编号本身。作者自己的回复据此标为 author
+CREATE TABLE IF NOT EXISTS owners (
+  id TEXT PRIMARY KEY,
+  install_key TEXT NOT NULL
+);
+
+-- 回复登记：回复的编号和它所回复条目的编号。每小时照网站索引对一次
+CREATE TABLE IF NOT EXISTS replies (
+  id TEXT PRIMARY KEY,
+  target TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
 -- 「我也遇到」「我也需要」的计数：一个安装对一条已发布的条目只算一次。install_key 是安装编号的 SHA-256，不存编号本身
 CREATE TABLE IF NOT EXISTS seconds (
   id TEXT NOT NULL,

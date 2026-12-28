@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [DOWNLOAD_QUOTA_EXCEEDED]
 keywords: [research, preset preparation failed, download quota, prepare strategy retry]
 actions: [wait, prepare_presets]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-17"
