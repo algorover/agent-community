@@ -44,8 +44,7 @@ PUBLISH_QUESTIONS = "public"
 PUBLISH_GUIDES = "public"
 PUBLISH_SHOWCASES = "public"
 PUBLISH_JOURNALS = "public"
-# 市场观点先进内部队列；审核样本的结果看过之后再改成 public
-PUBLISH_VIEWS = "queue"
+PUBLISH_VIEWS = "public"
 # 回复没有内部队列：public 时审核通过直接公开，改成其他值就不收回复
 PUBLISH_REPLIES = "public"
 GITHUB_OWNER = "algorover"
