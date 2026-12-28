@@ -4,8 +4,7 @@ import spec from "../../schema/entries.json" with { type: "json" };
 export const HEADINGS = spec.records.issues.headings;
 // 投稿的 kind 对应仓库里的文件夹
 export const FOLDERS = { issue: "issues", experience: "experiences", suggestion: "suggestions" };
-// 功能建议只进内部队列，仓库里没有 suggestions 文件夹，小标题不放进 schema/entries.json
-export const SUGGESTION_HEADINGS = ["Need", "Workaround"];
+export const SUGGESTION_HEADINGS = spec.records.suggestions.headings;
 const NO_WORKAROUND = "None given.";
 const PENDING_CAUSE = "Not known yet. This report is waiting for an official answer.";
 const PENDING_FIX = "No verified fix yet. This report is waiting for an official answer.";
@@ -42,7 +41,7 @@ export function compose(entry, id, day) {
   return render(meta, HEADINGS, [entry.symptom, PENDING_CAUSE, PENDING_FIX]);
 }
 
-// 功能建议：给团队看的一条记录，写用户想做什么、现在怎么凑合
+// 功能建议：用户想做什么、现在怎么凑合。status 从 open 开始，团队答复时改
 export function composeSuggestion(entry, id, day) {
   const meta = {
     id,
@@ -52,7 +51,7 @@ export function composeSuggestion(entry, id, day) {
     clients: entry.clients,
     keywords: entry.keywords,
     source: "user",
-    status: "suggested",
+    status: "open",
     updated: day,
   };
   return render(meta, SUGGESTION_HEADINGS, [entry.need, entry.workaround ?? NO_WORKAROUND]);

@@ -255,29 +255,39 @@ test("a suggestion needs the need, and cannot carry issue fields, a source or a 
   assert.deepEqual(submissionProblems({ ...SUGGESTION, entry: { ...SUGGESTION.entry, product: ["research"] } }), ["Research submissions require the Research relay"]);
 });
 
-test("a composed suggestion has its two sections and passes the body rules", () => {
+test("a composed suggestion matches the fixture that the Python check validates", () => {
   const { text, body } = composeSuggestion(SUGGESTION.entry, "create-a-strategy-abc123", "2026-12-27");
   assert.deepEqual(bodyProblems(body, SUGGESTION_HEADINGS), []);
+  assert.equal(text, readFileSync(new URL("tests/fixtures/suggestions/create-a-strategy-abc123.md", root), "utf8"));
   const { meta, sections } = parseEntry(text, SUGGESTION_HEADINGS);
-  assert.deepEqual([meta.source, meta.status, meta.clients], ["user", "suggested", ["codex"]]);
+  assert.deepEqual([meta.source, meta.status, meta.clients], ["user", "open", ["codex"]]);
   assert.deepEqual(sections, [SUGGESTION.entry.need, "None given."]);
   const injected = composeSuggestion({ ...SUGGESTION.entry, need: `${SUGGESTION.entry.need}\n\n## Workaround\n\nextra` }, "x-abc123", "2026-12-27");
   assert.notDeepEqual(bodyProblems(injected.body, SUGGESTION_HEADINGS), []);
 });
 
-test("the team message for a suggestion says it stays private and names the three outcomes", () => {
+test("the messages for a suggestion carry the steps to answer it with one of its statuses", () => {
   const id = "create-a-strategy-abc123";
   const { text } = composeSuggestion(SUGGESTION.entry, id, "2026-12-27");
-  const message = teamMessage({ kind: "suggestion", id, path: `suggestions/${id}.md`, text, entry: SUGGESTION.entry, summary: "用户想从空白模板写策略。", waiting: 3 });
-  for (const part of ["用户提了一条功能建议", "共 3 条", "用户想从空白模板写策略。", "客户端：codex", "不会公开", "already_available", "suggestion_recorded", "suggestion_declined", `WHERE id = '${id}'`, `<entry>\n${text}</entry>`]) {
-    assert.ok(message.includes(part), part);
+  const note = { kind: "suggestion", id, entry: SUGGESTION.entry, summary: "用户想从空白模板写策略。" };
+  const queued = teamMessage({ ...note, path: `suggestions/${id}.md`, text, waiting: 3 });
+  for (const part of ["用户提了一条功能建议", "共 3 条", "客户端：codex", "它还没有公开", `存到 suggestions/${id}.md`, `WHERE id = '${id}'`, `<entry>\n${text}</entry>`]) {
+    assert.ok(queued.includes(part), part);
   }
-  assert.ok(!message.includes("报错码") && !message.includes("结果类型") && !message.includes(`存到 suggestions/`));
-});
-
-test("the outcomes the team message names for a suggestion are closed outcomes", () => {
-  const outcomes = JSON.parse(readFileSync(new URL("schema/entries.json", root), "utf8")).closed.outcomes;
-  for (const outcome of ["already_available", "suggestion_recorded", "suggestion_declined"]) assert.ok(outcome in outcomes, outcome);
+  assert.ok(!queued.includes("报错码") && !queued.includes("结果类型"));
+  const page = `https://algorover.github.io/agent-community/suggestions/${id}.html`;
+  const published = publishedMessage({ ...note, page });
+  for (const part of ["有用户提了一条功能建议，已公开，等团队答复", "用户想从空白模板写策略。", "客户端：codex", page, `suggestions/${id}.md`, `{"id": "${id}", "outcome": "not_published"}`]) {
+    assert.ok(published.includes(part), part);
+  }
+  assert.ok(!published.includes("<entry>"));
+  // 两条消息里写的答复都是结构文件里定义的 status
+  const spec = JSON.parse(readFileSync(new URL("schema/entries.json", root), "utf8")).records.suggestions;
+  const statuses = spec.frontmatter.properties.status.enum;
+  assert.deepEqual(Object.keys(spec.status_meanings), statuses);
+  for (const status of statuses.filter((name) => name !== "open")) {
+    assert.ok(queued.includes(`${status}（`) && published.includes(`${status}（`), status);
+  }
 });
 
 test("the logged reasons name the missing field", () => {

@@ -404,7 +404,7 @@ test("the hourly reconcile keeps origin and install id", async () => {
   const env = environment();
   const { id } = await (await post(env, "/submit", SHARED, KEY)).json();
   const listed = { id, title: "Judging a grid backtest the same way for every variant, edited", keywords: ["grid"], error_codes: [] };
-  world.site["index.json"] = { body: JSON.stringify({ entries: [], experiences: [listed] }), type: "application/json" };
+  world.site["index.json"] = { body: JSON.stringify({ entries: [], experiences: [listed], suggestions: [] }), type: "application/json" };
   await reconcile(env, new Date(Date.now() + 2 * 3600 * 1000));
   const kept = env.DB.db.prepare("SELECT title, origin, install_id FROM entries WHERE id = ?").get(id);
   assert.deepEqual({ ...kept }, { title: listed.title, origin: "research", install_id: INSTALL });
@@ -424,25 +424,57 @@ const SUGGESTED = {
   },
 };
 
-test("a suggestion goes to the internal queue and is never published, whatever the publish switches say", async () => {
-  const env = environment({ PUBLISH: "public", PUBLISH_EXPERIENCES: "public" });
+test("a suggestion is published as an open entry and can be read back through this domain", async () => {
+  const env = environment({ PUBLISH_SUGGESTIONS: "public" });
   const answer = await post(env, "/submit", SUGGESTED);
-  assert.equal(answer.status, 202);
-  const { status, id, note } = await answer.json();
-  assert.equal(status, "received");
-  assert.match(note, /not published/);
-  assert.equal(world.reviews, 1);
-  assert.deepEqual(world.repo.log, []);
-  const queued = env.DB.db.prepare("SELECT kind, path, text FROM queue WHERE id = ?").get(id);
-  assert.deepEqual([queued.kind, queued.path], ["suggestion", `suggestions/${id}.md`]);
-  assert.match(queued.text, /## Need\n\nThe user wants to write a strategy/);
-  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM entries").get().n, 0);
+  assert.equal(answer.status, 201);
+  const { status, id, page } = await answer.json();
+  assert.equal(status, "published");
+  assert.equal(page, `${SITE}suggestions/${id}.html`);
+  assert.deepEqual(world.repo.log, [`suggestion: ${id}`]);
+  const text = world.repo.files()[`suggestions/${id}.md`];
+  assert.match(text, /\nstatus: "open"\n/);
+  assert.match(text, /## Need\n\nThe user wants to write a strategy/);
+  assert.equal(env.DB.db.prepare("SELECT kind FROM entries WHERE id = ?").get(id).kind, "suggestion");
+  assert.equal(env.DB.db.prepare("SELECT count(*) AS n FROM queue").get().n, 0);
   // 同一份稿重发回同一个结果，不再审核；同标题的另一份稿按重复处理
   const again = await post(env, "/submit", SUGGESTED);
-  assert.deepEqual([again.status, (await again.json()).id], [202, id]);
+  assert.deepEqual([again.status, (await again.json()).id], [201, id]);
   const other = await post(env, "/submit", { ...SUGGESTED, entry: { ...SUGGESTED.entry, keywords: ["empty template"] } });
-  assert.equal((await other.json()).status, "duplicate");
+  assert.deepEqual(await other.json(), { status: "duplicate", entry: `${SITE}suggestions/${id}.md`, reason: "An entry with this title is already published." });
   assert.equal(world.reviews, 1);
+  world.site[`suggestions/${id}.md`] = { body: text, type: "text/markdown; charset=utf-8" };
+  assert.equal(await (await read(env, `/suggestions/${id}.md`)).text(), text);
+});
+
+test("the review can name a published suggestion that asks for the same thing", async () => {
+  const env = environment({ PUBLISH_SUGGESTIONS: "public" });
+  const { id } = await (await post(env, "/submit", SUGGESTED)).json();
+  world.verdict = { ...ACCEPT, duplicate_of: id, reason: "The same wish is already suggested." };
+  const same = await post(env, "/submit", { ...SUGGESTED, entry: { ...SUGGESTED.entry, title: "Start a custom strategy from a blank template" } });
+  assert.deepEqual(await same.json(), { status: "duplicate", entry: `${SITE}suggestions/${id}.md`, reason: "The same wish is already suggested." });
+  assert.deepEqual(world.repo.log, [`suggestion: ${id}`]);
+});
+
+test("with its switch on queue, a suggestion waits in the internal queue; the other switches do not decide it", async () => {
+  for (const PUBLISH_SUGGESTIONS of ["queue", undefined]) {
+    const env = environment({ PUBLISH: "public", PUBLISH_EXPERIENCES: "public", PUBLISH_SUGGESTIONS });
+    const answer = await post(env, "/submit", SUGGESTED);
+    assert.equal(answer.status, 202);
+    const { status, id } = await answer.json();
+    assert.equal(status, "received");
+    assert.deepEqual(world.repo.log, []);
+    const queued = env.DB.db.prepare("SELECT kind, path FROM queue WHERE id = ?").get(id);
+    assert.deepEqual([queued.kind, queued.path], ["suggestion", `suggestions/${id}.md`]);
+  }
+});
+
+test("the hourly reconcile registers suggestions that the index lists", async () => {
+  const env = environment();
+  const listed = { id: "create-a-strategy-abc123", title: SUGGESTED.entry.title, keywords: ["blank strategy"] };
+  world.site["index.json"] = { body: JSON.stringify({ entries: [], experiences: [], suggestions: [listed] }), type: "application/json" };
+  await reconcile(env, new Date());
+  assert.equal(env.DB.db.prepare("SELECT kind FROM entries WHERE id = ?").get(listed.id).kind, "suggestion");
 });
 
 test("a suggestion the review refuses is not stored, and a dry run stores nothing", async () => {

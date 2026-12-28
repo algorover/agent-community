@@ -208,7 +208,7 @@ def entry_page(entry, record):
     return page(f"{title} · {SPEC['site']['name']}", entry["summary"], entry["page"], content)
 
 
-def llms_text(issues, experiences):
+def llms_text(issues, experiences, suggestions):
     site = SPEC["site"]
     lines = [f"# {site['name']}", "", f"> {site['summary']} {site['notice']}", "", "## Index", "",
              f"- [index.json]({site['base_url']}index.json): every entry with its error codes, product, versions, operating system, AI client, exchange and fix actions. Match on error_codes first, then on keywords.",
@@ -220,11 +220,14 @@ def llms_text(issues, experiences):
     lines += listed("user")
     if listed("team"):
         lines += ["", "## Team strategy notes", "", SPEC["records"]["experiences"]["team_notice"], ""] + listed("team")
+    if suggestions:
+        lines += ["", "## Suggestions", "", SPEC["records"]["suggestions"]["notice"], ""]
+        lines += [f"- [{entry['title']}]({entry['url']}): {entry['status']}" for entry in suggestions]
     return "\n".join(lines) + "\n"
 
 
-def home_page(issues, experiences):
-    # 首页：条目数和两类条目的列表
+def home_page(issues, experiences, suggestions):
+    # 首页：条目数和三类条目的列表
     site = SPEC["site"]
 
     def listing(entries):
@@ -233,7 +236,8 @@ def home_page(issues, experiences):
     content = f"<h1>{html.escape(site['name'])}</h1>\n"
     content += f"<p>{html.escape(site['summary'])}</p>\n<p>Agents: read <a href=\"index.json\">index.json</a> or <a href=\"llms.txt\">llms.txt</a>.</p>\n"
     content += f"<h2>Issues ({len(issues)})</h2>\n<ul>{listing(issues)}</ul>\n"
-    content += f"<h2>Experiences ({len(experiences)})</h2>\n<ul>{listing(experiences)}</ul>"
+    content += f"<h2>Experiences ({len(experiences)})</h2>\n<ul>{listing(experiences)}</ul>\n"
+    content += f"<h2>Suggestions ({len(suggestions)})</h2>\n<p>{html.escape(SPEC['records']['suggestions']['notice'])}</p>\n<ul>{listing(suggestions)}</ul>"
     return page(site["name"], site["summary"], site["base_url"], content)
 
 
@@ -256,21 +260,25 @@ def build(root):
         write(record["path"][:-len(".md")] + ".html", entry_page(entries[record["path"]], record))
     issues = [entry for path, entry in entries.items() if path.startswith("issues/")]
     experiences = [entry for path, entry in entries.items() if path.startswith("experiences/")]
+    suggestions = [entry for path, entry in entries.items() if path.startswith("suggestions/")]
     counts = {
         "issues": len(issues),
         "issues_by_status": {status: sum(entry["status"] == status for entry in issues) for status in SPEC["records"]["issues"]["frontmatter"]["properties"]["status"]["enum"]},
         "issues_from_users": sum(entry["source"] == "user" for entry in issues),
         "experiences": len(experiences),
+        "suggestions": len(suggestions),
     }
     # submit_url 为空表示还没开放投稿；云函数部署后把地址填进 schema/entries.json
     handled = [{**item, **({"page": entries[item["entry"] + ".md"]["page"]} if "entry" in item else {})} for item in closed(root, records)[0]]
     write(CLOSED, json.dumps({"notice": SPEC["closed"]["notice"], "outcomes": SPEC["closed"]["outcomes"], "closed": handled}, ensure_ascii=False, indent=2) + "\n")
     index = {"name": site["name"], "notice": site["notice"], "submit_url": site["submit_url"], "closed_url": site["base_url"] + CLOSED, "counts": counts, "actions": SPEC["actions"],
              "entries": issues, "experiences_notice": SPEC["records"]["experiences"]["notice"],
-             "team_experiences_notice": SPEC["records"]["experiences"]["team_notice"], "experiences": experiences}
+             "team_experiences_notice": SPEC["records"]["experiences"]["team_notice"], "experiences": experiences,
+             "suggestions_notice": SPEC["records"]["suggestions"]["notice"],
+             "suggestion_statuses": SPEC["records"]["suggestions"]["status_meanings"], "suggestions": suggestions}
     write("index.json", json.dumps(index, ensure_ascii=False, indent=2) + "\n")
-    write("llms.txt", llms_text(issues, experiences))
-    write("index.html", home_page(issues, experiences))
+    write("llms.txt", llms_text(issues, experiences, suggestions))
+    write("index.html", home_page(issues, experiences, suggestions))
     addresses = [site["base_url"]] + [entry["page"] for entry in entries.values()]
     sitemap = "".join(f"<url><loc>{html.escape(address)}</loc></url>" for address in addresses)
     (out / "sitemap.xml").write_text(f"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">{sitemap}</urlset>\n", encoding="utf-8")

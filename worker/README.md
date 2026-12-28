@@ -43,12 +43,16 @@ reports still go to the queue.
 
 A feature suggestion (`kind: "suggestion"`) is something the user wants to do with
 AlgoRover and cannot do today. It passes the same field check, rule layer and limits,
-and its own review prompt, which does not ask for a failure. It always goes to the
-internal queue, whatever the two switches say, and is never written to the repository.
-The team's Lark group gets the message described under "Internal queue", and the team
-lists its result in `closed.json` as `already_available`, `suggestion_recorded` or
-`suggestion_declined`. A problem report that asks for a feature is refused with the
-category `feature_request`, which tells the sender's agent to send it as a suggestion.
+and its own review prompt, which does not ask for a failure and names a published
+suggestion that asks for the same thing as a duplicate. Its switch is
+`PUBLISH_SUGGESTIONS`, `public` for now: an accepted suggestion is committed to
+`suggestions/<id>.md` with `status: open` and the answer is `published`. The team's Lark
+group gets the review's summary, the page address and a block for a maintainer's agent
+with the steps to answer it. The answer is the entry's `status`: `already_available`,
+`recorded` or `declined`; the sender's agent reads it from `index.json` and tells the
+user. With `queue` the suggestion waits in the internal queue like a report. A problem
+report that asks for a feature is refused with the category `feature_request`, which
+tells the sender's agent to send it as a suggestion.
 
 The id is the title's slug plus the first six hex digits of the SHA-256 of the lowercased
 title, so one title is always one file. GitHub refuses to create a file that exists, which

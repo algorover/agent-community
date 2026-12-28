@@ -34,6 +34,9 @@ PUBLISH = "queue"
 # 经验分享单独一个开关。2026-12-15 起暂时是 public：机器人审核通过就直接公开，不经团队看。
 # 要恢复人工放行时改回 queue 再部署
 PUBLISH_EXPERIENCES = "public"
+# 功能建议也单独一个开关。public：机器人审核通过就直接公开，群里收到消息后团队再答复。
+# 要改成团队看过再公开时改成 queue 再部署
+PUBLISH_SUGGESTIONS = "public"
 GITHUB_OWNER = "algorover"
 GITHUB_REPO = "agent-community"
 # GitHub App algorover-agent-community-bot 的编号和它在 algorover 账号下的安装编号，都不是密钥

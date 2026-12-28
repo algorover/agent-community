@@ -1,5 +1,5 @@
 import spec from "../../schema/entries.json" with { type: "json" };
-import { FOLDERS, SUGGESTION_HEADINGS, chinaDay, compose, composeExperience, composeSuggestion, composeTeamNote, slug } from "./entry.js";
+import { FOLDERS, chinaDay, compose, composeExperience, composeSuggestion, composeTeamNote, slug } from "./entry.js";
 import { answerPending } from "./answer.js";
 import { COMMIT_ATTEMPTS, commitTree, createFile, headSha, readFileIfExists, repoToken } from "./github.js";
 import { notifyPublished, notifyTeam } from "./notify.js";
@@ -18,7 +18,7 @@ const CLOSED = "closed.json";
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INSTALL_ID = /^[A-Za-z0-9_-]{8,64}$/;
 // 经本域名只读转发的网站文件：索引、已处理清单和单条条目。其他 GET 一律 404
-const READABLE = /^\/(?:index\.json|closed\.json|(?:issues|experiences)\/[a-z0-9]+(?:-[a-z0-9]+)*\.md)$/;
+const READABLE = /^\/(?:index\.json|closed\.json|(?:issues|experiences|suggestions)\/[a-z0-9]+(?:-[a-z0-9]+)*\.md)$/;
 const READ_CACHE_SECONDS = 60;
 
 function answer(status, body) {
@@ -128,17 +128,14 @@ async function submit(request, env, ctx, relayed) {
     : kind === "suggestion" ? composeSuggestion(entry, id, day) : compose(entry, id, day);
   // 用户填的每一段文字都过一遍密钥和个人信息的规则
   const texts = Object.values(entry).flat().filter((value) => typeof value === "string");
-  const headings = team ? spec.records.experiences.team_headings
-    : kind === "suggestion" ? SUGGESTION_HEADINGS : spec.records[folder].headings;
+  const headings = team ? spec.records.experiences.team_headings : spec.records[folder].headings;
   const refused = [...secretProblems(texts), ...bodyProblems(body, headings)];
   if (refused.length) return reject(422, refused);
 
   // 同一份稿的重发直接回上一次的结果，不计数、不审核；标题相同的另一份稿按重复处理
   const known = await findByTitle(env.DB, entry.title);
   if (known) return known.submission_hash === submissionHash ? answer(201, published) : sameTitle(known);
-  const received = kind === "suggestion"
-    ? { status: "received", id, note: "The AlgoRover team has this suggestion. Suggestions are not published." }
-    : { status: "received", id, note: "The AlgoRover team reviews this before anything is published. It is not public." };
+  const received = { status: "received", id, note: "The AlgoRover team reviews this before anything is published. It is not public." };
   const queued = await findQueued(env.DB, entry.title);
   if (queued) {
     return queued.submission_hash === submissionHash
@@ -159,8 +156,7 @@ async function submit(request, env, ctx, relayed) {
     return reject(429, ["daily submission limit reached; try again tomorrow"]);
   }
 
-  // 功能建议不发布，登记表里没有可比的条目；同标题的重复前面已经按队列挡掉
-  const existing = kind === "suggestion" ? [] : candidates(entry, await listKind(env.DB, kind));
+  const existing = candidates(entry, await listKind(env.DB, kind));
   const verdict = await review(env.ANTHROPIC_API_KEY, team ? "team" : kind, entry, existing);
   if (verdict.duplicate_of) {
     const match = existing.find((item) => item.id === verdict.duplicate_of);
@@ -179,9 +175,10 @@ async function submit(request, env, ctx, relayed) {
   const addAudience = !team && kind === "experience" && verdict.research_suitable && !entry.product.includes("research");
   const final = addAudience ? composeExperience(entry, id, day, { audiences: ["research"] }).text : text;
 
-  // 问题上报看 PUBLISH，经验分享看 PUBLISH_EXPERIENCES。是 queue 时，审核通过的投稿只进内部队列，
-  // 由团队看过再放进仓库；是 public 时直接发布。功能建议只给团队看，永远进队列、不发布
-  if (kind === "suggestion" || (kind === "experience" ? env.PUBLISH_EXPERIENCES : env.PUBLISH) !== "public") {
+  // 问题上报看 PUBLISH，经验分享看 PUBLISH_EXPERIENCES，功能建议看 PUBLISH_SUGGESTIONS。是 queue 时，
+  // 审核通过的投稿只进内部队列，由团队看过再放进仓库；是 public 时直接发布
+  const publish = { issue: env.PUBLISH, experience: env.PUBLISH_EXPERIENCES, suggestion: env.PUBLISH_SUGGESTIONS }[kind];
+  if (publish !== "public") {
     await enqueue(env.DB, kind, id, entry.title, submissionHash, `${folder}/${id}.md`, final, now, origin);
     await remember();
     // 投稿已经存好，提醒在回复之后发；发不出去会记进云函数日志，不影响这次投稿
@@ -193,13 +190,13 @@ async function submit(request, env, ctx, relayed) {
   if (await closedOutcome(env, token, id)) {
     return reject(422, ["a submission with this title was withdrawn or closed before; give it a different title"]);
   }
-  const created = await createFile(env, token, `${folder}/${id}.md`, final, `${kind === "experience" ? "experience" : "report"}: ${id}`);
+  const created = await createFile(env, token, `${folder}/${id}.md`, final, `${kind === "issue" ? "report" : kind}: ${id}`);
   // 审核期间另一份同标题的稿先写进去了
   if (!created) return sameTitle({ kind, id });
   await record(env.DB, kind, id, entry, submissionHash, now, origin);
   await remember();
-  // 经验已经公开，群里的短消息在回复之后发；发不出去会记进云函数日志，不影响这次投稿
-  if (kind === "experience") ctx.waitUntil(notifyPublished(env, { entry, summary: verdict.summary_zh, page: published.page, source }));
+  // 经验和功能建议已经公开，群里的消息在回复之后发；发不出去会记进云函数日志，不影响这次投稿
+  if (kind !== "issue") ctx.waitUntil(notifyPublished(env, { kind, id, entry, summary: verdict.summary_zh, page: published.page, source }));
   return answer(201, published);
 }
 

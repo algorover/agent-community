@@ -180,9 +180,15 @@ solved, say in the symptom what resolved it.
 ## Suggesting a feature
 
 A suggestion is a report to the AlgoRover team of something the user wants to do with
-AlgoRover Live and cannot do today. Nothing has to have failed. It goes to the team
-only and is never published. It is open only when `submit_url` in `index.json` is not
-null.
+AlgoRover Live and cannot do today. Nothing has to have failed. Like a report, it goes
+to the team and is published for everyone to read once it has passed the review. It
+is open only when `submit_url` in `index.json` is not null.
+
+Published suggestions are listed under `suggestions` in `index.json`. Each has a
+`status`, and `suggestion_statuses` in `index.json` says what each status means. A
+suggestion is what a user wished for. It never describes what AlgoRover does, and it
+is not a commitment by AlgoRover. When the user asks what others have suggested,
+consider only those whose `product` includes `live`, and say this with them.
 
 Draft a suggestion when:
 
@@ -195,7 +201,9 @@ Draft a suggestion when:
   again in this conversation.
 
 Do not suggest what AlgoRover can already do; show the user how instead. A failure is a
-problem report, not a suggestion. One wish per suggestion.
+problem report, not a suggestion. One wish per suggestion. Before drafting, look in
+`suggestions` for the same wish. When it is there, tell the user it has been suggested,
+give its `page` address and its status, and send nothing.
 
 1. Draft it as JSON with these fields and nothing else:
    - `kind`: `suggestion`.
@@ -217,15 +225,19 @@ problem report, not a suggestion. One wish per suggestion.
 2. Redact it as you would a problem report: no keys, account data, names or contact
    details, no commands, no code blocks and no links.
 3. Show the user the full JSON, without a `consent` field, and say that it goes to the
-   AlgoRover team and is not published. Send it only after the user clearly agrees to
-   that text. If the text changes, ask again.
+   AlgoRover team and is published for everyone to read. Send it only after the user
+   clearly agrees to that text. If the text changes, ask again.
 4. Add `consent` with `{"agreed": true}` to the JSON the user agreed to, change nothing
    else, and POST it to `submit_url` with content type `application/json`.
 5. Relay the answer:
-   - `received`: the AlgoRover team has the suggestion. Tell the user it is not public
-     and that receiving it is not a promise to build it. Keep the `id` as described
-     under Following up; you will tell them when the team has handled it.
-   - `duplicate`: the same suggestion is already with the team. Do not send it again.
+   - `published`: give the user the `page` address. It appears about a minute later.
+     Tell them that the team has it and that this is not a promise to build it. Keep
+     the `id` as described under Following up; you will tell them when the team has
+     answered.
+   - `received`: the AlgoRover team has the suggestion and reviews it before it is
+     published. Tell the user it is not public yet. Keep the `id` in the same way.
+   - `duplicate`: the same wish is already suggested. Read the entry at the `entry`
+     address when there is one, tell the user its status, and do not send it again.
    - `rejected`, `unavailable` and the daily limit: as for a problem report.
 
 ## Following up
@@ -243,11 +255,14 @@ the one who tells them what became of it.
     under the rules above, and give the `page` address.
   - The `id` is in `experiences`: tell the user it is published and give the `page`
     address.
+  - The `id` is in `suggestions` with a `status` other than `open`: tell the user that
+    the team has answered their suggestion, give the meaning of that status from
+    `suggestion_statuses` in `index.json`, and give the `page` address. While the
+    status is `open`, it is still waiting: say nothing and keep it.
   - Otherwise fetch `closed_url` from `index.json`. When the `id` is listed there, tell
     the user that the team handled it without publishing it, and give the meaning of its
     `outcome` from the `outcomes` table in that file. For `duplicate`, read the entry at
-    its `page` address and relay it. A suggestion is never published, so this is where
-    its result shows.
+    its `page` address and relay it.
   - In each of these cases, remove the `id` from `open` in the state file afterwards,
     so the user is told once.
   - The `id` is in none of them, or is in `entries` still marked

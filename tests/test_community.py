@@ -168,11 +168,32 @@ class EntryTest(unittest.TestCase):
         self.assertEqual(self.closed_problems([{"id": "shared-run-abc123", "outcome": "withdrawn"}]), [])
         self.assertTrue(self.closed_problems([{"id": "shared-run-abc123", "outcome": "withdrawn", "entry": "issues/sample-entry"}]))
 
-    def test_a_suggestion_is_closed_with_one_of_its_three_outcomes(self):
+    def test_a_suggestion_is_listed_apart_with_its_status_and_notice(self):
+        fixture = (ROOT / "tests/fixtures/suggestions/create-a-strategy-abc123.md").read_text(encoding="utf-8")
+        (self.root / "suggestions").mkdir()
+        path = self.root / "suggestions" / "create-a-strategy-abc123.md"
+        path.write_text(fixture.replace('status: "open"', 'status: "recorded"'), encoding="utf-8")
         self.problems(FIELDS + BODY)
-        for outcome in ("already_available", "suggestion_recorded", "suggestion_declined"):
-            self.assertEqual(self.closed_problems([{"id": "blank-strategy-abc123", "outcome": outcome}]), [], outcome)
-            self.assertIn(outcome, community.SPEC["closed"]["outcomes"])
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        index = json.loads((site / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual([(entry["id"], entry["status"]) for entry in index["suggestions"]], [("create-a-strategy-abc123", "recorded")])
+        self.assertEqual(index["counts"]["suggestions"], 1)
+        self.assertEqual([entry["id"] for entry in index["entries"]], ["sample-entry"])
+        spec = community.SPEC["records"]["suggestions"]
+        self.assertEqual(index["suggestion_statuses"], spec["status_meanings"])
+        self.assertEqual(list(spec["status_meanings"]), spec["frontmatter"]["properties"]["status"]["enum"])
+        self.assertIn("not a commitment by AlgoRover", (site / "suggestions" / "create-a-strategy-abc123.html").read_text(encoding="utf-8"))
+        self.assertIn("## Suggestions", (site / "llms.txt").read_text(encoding="utf-8"))
+        for change in ('status: "recorded"', 'status: "planned"'), ('source: "user"', 'source: "official"'), ("## Workaround", "## Fix"):
+            path.write_text(fixture.replace('status: "open"', 'status: "recorded"').replace(*change), encoding="utf-8")
+            self.assertTrue(community.read(self.root, Path("suggestions/create-a-strategy-abc123.md"))["problems"], change)
+
+    def test_a_site_without_suggestions_still_lists_the_empty_kind(self):
+        self.problems(FIELDS + BODY)
+        self.assertEqual(community.build(self.root), 0)
+        index = json.loads((self.root / "_site" / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual((index["suggestions"], index["counts"]["suggestions"]), ([], 0))
 
     def test_build_refuses_invalid_entries(self):
         self.problems(FIELDS + BODY + "\n```\nrm -rf ~\n```\n")
@@ -194,13 +215,14 @@ class SharedRulesTest(EntryTest):
                     self.assertTrue(any(vector["problem"] in p for p in problems), problems)
 
     def test_entry_composed_by_the_intake_is_valid(self):
-        # 样例是云函数写出来的问题上报和经验分享原样，云函数的测试核对自己的输出和它们一字不差
+        # 样例是云函数写出来的问题上报、经验分享和功能建议原样，云函数的测试核对自己的输出和它们一字不差
         records = community.load(ROOT / "tests" / "fixtures")
         self.assertEqual(sorted(record["path"] for record in records), [
             "experiences/grid-run-notes-abc123.md",
             "experiences/research-run-notes-abc123.md",
             "issues/answered-report-abc123.md",
             "issues/backtest-stops-with-sample-error-on-the-second-run-abc123.md",
+            "suggestions/create-a-strategy-abc123.md",
         ])
         # 两条问题样例是同一条上报解答前后的样子，标题相同
         self.assertEqual([f"{record['path']}: {p}" for record in records for p in record["problems"] if "same title" not in p], [])

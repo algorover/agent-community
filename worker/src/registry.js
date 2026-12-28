@@ -4,7 +4,7 @@ import spec from "../../schema/entries.json" with { type: "json" };
 const MAX_CANDIDATES = 30;
 // 登记表里比网站索引多出来的条目，过了这么久还不在索引里就删掉
 const STALE_SECONDS = 3600;
-const KINDS = { issue: "entries", experience: "experiences" };
+const KINDS = { issue: "entries", experience: "experiences", suggestion: "suggestions" };
 
 // 和 tools/community.py 里「标题不能相同」的比较方式一致
 export function titleKey(title) {
