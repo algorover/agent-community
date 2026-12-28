@@ -84,6 +84,15 @@ A guide (`kind: "guide"`), a showcase (`kind: "showcase"`) and a journal
 committed to `guides/`, `showcases/` or `journals/` with a short Lark message.
 Announcements have no submission; maintainers add them to the repository.
 
+A market view (`kind: "view"`) works the same way, with the switch `PUBLISH_VIEWS` and
+the folder `views/`. Its review accepts a direction and price levels and asks for
+reasoning; see `VIEW_SYSTEM` in `src/review.js` for what it refuses.
+
+When the model review refuses a submission of any kind, the 422 answer carries
+`reasons`, `categories`, `fixable` and, when the text can be changed into something
+acceptable, `how_to_fix`: what to add, remove or rewrite, written for the submitter's
+agent to pass on.
+
 A reply (`kind: "reply"`) carries the `id` of a published entry and one `text`. It
 passes the body rules and its own model review, which reads the entry it replies to,
 and is committed to `replies/<entry id>-re-<hash>.md`. `PUBLISH_REPLIES` is `public`;

@@ -1,5 +1,5 @@
 import spec from "../../schema/entries.json" with { type: "json" };
-import { FOLDERS, REPLIES, REPLY_HEADINGS, chinaDay, compose, composeExperience, composeGuide, composeJournal, composeQuestion, composeReply, composeShowcase, composeSuggestion, composeTeamNote, composeTip, slug } from "./entry.js";
+import { FOLDERS, REPLIES, REPLY_HEADINGS, chinaDay, compose, composeExperience, composeGuide, composeJournal, composeQuestion, composeReply, composeShowcase, composeSuggestion, composeTeamNote, composeTip, composeView, slug } from "./entry.js";
 import { answerPending } from "./answer.js";
 import { COMMIT_ATTEMPTS, commitTree, createFile, headSha, readFileIfExists, repoToken } from "./github.js";
 import { notifyPublished, notifyTeam } from "./notify.js";
@@ -18,7 +18,7 @@ const CLOSED = "closed.json";
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INSTALL_ID = /^[A-Za-z0-9_-]{8,64}$/;
 // 经本域名只读转发的网站文件：索引、已处理清单和单条条目。其他 GET 一律 404
-const READABLE = /^\/(?:index\.json|closed\.json|(?:issues|experiences|tips|questions|suggestions|guides|showcases|journals|announcements|replies)\/[a-z0-9]+(?:-[a-z0-9]+)*\.md)$/;
+const READABLE = /^\/(?:index\.json|closed\.json|(?:issues|experiences|tips|questions|suggestions|guides|showcases|journals|views|announcements|replies)\/[a-z0-9]+(?:-[a-z0-9]+)*\.md)$/;
 // 能被「我也遇到」「我也需要」计数的条目种类
 const SECONDED = ["issue", "question", "suggestion"];
 const READ_CACHE_SECONDS = 60;
@@ -32,6 +32,18 @@ function answer(status, body) {
 function reject(status, reasons, { logged = loggable(reasons), ...extra } = {}) {
   console.warn(`rejected ${status}: ${logged.join("; ")}`);
   return answer(status, { status: "rejected", ...extra, reasons });
+}
+
+// 审核没通过：除了原因，还告诉提交方补什么、改什么就能通过。how_to_fix 为空表示这份稿改不成能收的样子。
+// 审核写的文字可能引用投稿内容，日志里只记类别
+function declined(verdict) {
+  const fix = verdict.fix.trim();
+  return reject(422, [verdict.reason], {
+    categories: verdict.categories,
+    fixable: Boolean(fix),
+    ...(fix ? { how_to_fix: fix } : {}),
+    logged: ["model review", ...verdict.categories],
+  });
 }
 
 async function sha256(text) {
@@ -130,7 +142,7 @@ async function submit(request, env, ctx, relayed) {
   });
   const composed = {
     issue: compose, experience: composeExperience, tip: composeTip, question: composeQuestion, suggestion: composeSuggestion,
-    guide: composeGuide, showcase: composeShowcase, journal: composeJournal,
+    guide: composeGuide, showcase: composeShowcase, journal: composeJournal, view: composeView,
   };
   const composeIt = team ? composeTeamNote : composed[kind];
   // 先不带话题拼一次，只为检查正文；话题由审核定，审核通过后再拼成最终的条目
@@ -173,8 +185,7 @@ async function submit(request, env, ctx, relayed) {
     return answer(200, { status: "duplicate", entry: `${spec.site.base_url}${folder}/${match.id}.md`, reason: verdict.reason });
   }
   if (verdict.verdict !== "accept" || verdict.categories.length) {
-    // 审核写的理由可能引用投稿内容，日志里只记类别
-    return reject(422, [verdict.reason], { categories: verdict.categories, logged: ["model review", ...verdict.categories] });
+    return declined(verdict);
   }
 
   // 试运行到这里为止：各项检查和审核都走过了，不进队列、不发布、不提醒，也不记「这个安装报过这个码」
@@ -194,6 +205,7 @@ async function submit(request, env, ctx, relayed) {
     suggestion: env.PUBLISH_SUGGESTIONS,
     guide: env.PUBLISH_GUIDES,
     showcase: env.PUBLISH_SHOWCASES,
+    view: env.PUBLISH_VIEWS,
     journal: env.PUBLISH_JOURNALS,
   }[kind];
   if (publish !== "public") {
@@ -258,9 +270,7 @@ async function reply(request, env, ctx, { id: target, text, install_id: installI
   // 登记表比仓库晚：条目刚被删掉时这里读不到
   if (!file) return reject(404, ["no published entry has this id"]);
   const verdict = await review(env.ANTHROPIC_API_KEY, "reply", { to: { kind: entry.kind, text: file.text }, by, text }, []);
-  if (verdict.verdict !== "accept" || verdict.categories.length) {
-    return reject(422, [verdict.reason], { categories: verdict.categories, logged: ["model review", ...verdict.categories] });
-  }
+  if (verdict.verdict !== "accept" || verdict.categories.length) return declined(verdict);
   if (dryRun) return answer(200, { status: "dry_run", id, by, note: "Passed every check. Nothing was stored or published." });
   if (await createFile(env, token, `${REPLIES}/${id}.md`, composed.text, `reply: ${id}`)) {
     await recordReply(env.DB, id, target, now);

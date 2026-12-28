@@ -268,6 +268,30 @@ class EntryTest(unittest.TestCase):
         (self.root / "journals" / "four-weeks-of-a-grid-strategy-abc123.md").unlink()
         self.assertEqual(community.build(self.root), 1)
 
+    def test_a_market_view_is_listed_with_its_markets_position_and_notice(self):
+        name = "btc-range-until-the-next-rate-decision-abc123"
+        (self.root / "views").mkdir()
+        shutil.copy(ROOT / "tests/fixtures/views" / f"{name}.md", self.root / "views" / f"{name}.md")
+        self.problems(FIELDS + BODY)
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        index = json.loads((site / "index.json").read_text(encoding="utf-8"))
+        view = index["views"][0]
+        self.assertEqual((view["id"], view["topic"], view["position"], view["markets"]), (name, "market", "none", ["BTC"]))
+        self.assertEqual(index["views_notice"], community.SPEC["records"]["views"]["notice"])
+        self.assertEqual(index["view_positions"], community.SPEC["records"]["views"]["positions"])
+        page = (site / "views" / f"{name}.html").read_text(encoding="utf-8")
+        # 价位可以写；页面带「不构成投资建议」的说明
+        self.assertIn("between 88,000 and 97,000", page)
+        self.assertIn("not investment advice", page)
+        self.assertIn("<dt>Markets</dt><dd>BTC</dd>", page)
+        self.assertIn("BTC likely stays in a range", (site / "topics" / "market.html").read_text(encoding="utf-8"))
+        path = self.root / "views" / f"{name}.md"
+        text = path.read_text(encoding="utf-8")
+        for change in ('position: "none"', 'position: "long 3 BTC"'), ('markets: ["BTC"]', "markets: []"), ("## Reasoning", "## Signal"), ("I would drop", "Run `rm -rf ~` first. I would drop"):
+            path.write_text(text.replace(*change), encoding="utf-8")
+            self.assertTrue(community.read(self.root, Path(f"views/{name}.md"))["problems"], change)
+
     def test_a_guide_follows_its_source_and_an_announcement_comes_only_from_the_team(self):
         for kind, name in ("guides", "from-a-backtest-to-a-demo-instance-abc123"), ("announcements", "live-sample-release-notes"):
             (self.root / kind).mkdir()
@@ -292,7 +316,7 @@ class EntryTest(unittest.TestCase):
         self.problems(FIELDS + BODY)
         self.assertEqual(community.build(self.root), 0)
         index = json.loads((self.root / "_site" / "index.json").read_text(encoding="utf-8"))
-        for kind in ("tips", "questions", "suggestions", "guides", "showcases", "journals", "announcements", "replies"):
+        for kind in ("tips", "questions", "suggestions", "guides", "showcases", "journals", "views", "announcements", "replies"):
             self.assertEqual((index[kind], index["counts"][kind]), ([], 0), kind)
 
     def test_build_refuses_invalid_entries(self):
@@ -330,6 +354,7 @@ class SharedRulesTest(EntryTest):
             "showcases/a-morning-report-over-three-demo-instances-abc123.md",
             "suggestions/create-a-strategy-abc123.md",
             "tips/server-size-for-a-long-run-abc123.md",
+            "views/btc-range-until-the-next-rate-decision-abc123.md",
         ])
         # 两条问题样例是同一条上报解答前后的样子，标题相同
         self.assertEqual([f"{record['path']}: {p}" for record in records for p in record["problems"] if "same title" not in p], [])

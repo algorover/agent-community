@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { answered, answeredQuestion } from "../src/answer.js";
-import { GUIDE_HEADINGS, HEADINGS, JOURNAL_HEADINGS, QUESTION_HEADINGS, REPLY_HEADINGS, SHOWCASE_HEADINGS, SUGGESTION_HEADINGS, TIP_HEADINGS, chinaDay, compose, composeExperience, composeGuide, composeJournal, composeQuestion, composeReply, composeShowcase, composeSuggestion, composeTeamNote, composeTip, parseEntry, slug } from "../src/entry.js";
+import { GUIDE_HEADINGS, HEADINGS, JOURNAL_HEADINGS, QUESTION_HEADINGS, REPLY_HEADINGS, SHOWCASE_HEADINGS, SUGGESTION_HEADINGS, TIP_HEADINGS, VIEW_HEADINGS, chinaDay, compose, composeExperience, composeGuide, composeJournal, composeQuestion, composeReply, composeShowcase, composeSuggestion, composeTeamNote, composeTip, composeView, parseEntry, slug } from "../src/entry.js";
 import { appJwt } from "../src/github.js";
 import worker from "../src/index.js";
 import { publishedMessage, teamMessage } from "../src/notify.js";
@@ -15,7 +15,7 @@ const root = new URL("../../", import.meta.url);
 const vectors = JSON.parse(readFileSync(new URL("schema/vectors.json", root), "utf8"));
 const wrap = (fragment) => `## Symptom\n\n${fragment}\n\n## Cause\n\nA cause.\n\n## Fix\n\nA fix.\n`;
 
-const KIND_PROBLEM = "kind must be one of: issue, experience, tip, question, suggestion, guide, showcase, journal, reply, same";
+const KIND_PROBLEM = "kind must be one of: issue, experience, tip, question, suggestion, guide, showcase, journal, view, reply, same";
 const SAMPLE = {
   install_id: "install-1234abcd",
   consent: { agreed: true },
@@ -373,6 +373,34 @@ test("a composed guide, showcase, journal and reply match the fixtures that the 
   assert.equal(reply.text, fixture("replies/four-weeks-of-a-grid-strategy-abc123-re-def456"));
   // 回复里自己加小标题的，过不了正文检查
   assert.notDeepEqual(bodyProblems(composeReply(`${UPDATE}\n\n## Fix\n\nDo this.`, "x-re-abc123", "journals/x", "user", new Date()).body, REPLY_HEADINGS), []);
+});
+
+const VIEW = {
+  title: "BTC likely stays in a range until the next rate decision",
+  product: ["live"],
+  versions: "Live 0.1.8",
+  markets: ["BTC"],
+  keywords: ["bitcoin", "range", "rate decision"],
+  position: "none",
+  view: "I expect BTC to trade sideways between 88,000 and 97,000 until the next rate decision, with a break above 97,000 more likely than a break below 88,000.",
+  reasoning: "Spot volume has fallen for three weeks while open interest is flat, which points to a market waiting for a catalyst. The 97,000 level stopped two rallies this month, and 88,000 held on the last two sell-offs. Funding rates are close to neutral, so neither side is crowded. I would drop this view on a daily close below 88,000.",
+};
+
+test("a market view may name price levels, must give reasoning, and says only whether the writer holds a position", () => {
+  assert.deepEqual(submissionProblems(submitted("view", VIEW)), []);
+  const { text, body } = composeView(VIEW, "btc-range-until-the-next-rate-decision-abc123", "2026-12-28", { topic: "market" });
+  assert.deepEqual(bodyProblems(body, VIEW_HEADINGS), []);
+  assert.equal(text, readFileSync(new URL("tests/fixtures/views/btc-range-until-the-next-rate-decision-abc123.md", root), "utf8"));
+  // 没有依据、依据只有一句、没写市场、持仓写成数量：字段检查这一步就不收
+  const { reasoning: _, ...bare } = VIEW;
+  for (const entry of [bare, { ...VIEW, reasoning: "It will go up." }, { ...VIEW, markets: [] }, { ...VIEW, position: "long 3 BTC" }, { ...VIEW, topic: "market" }]) {
+    assert.notDeepEqual(submissionProblems(submitted("view", entry)), []);
+  }
+  assert.deepEqual(submissionProblems(submitted("view", { ...VIEW, product: ["research"] })), ["Research submissions require the Research relay"]);
+  // 带链接或命令的正文过不了规则层
+  assert.notDeepEqual(bodyProblems(composeView({ ...VIEW, reasoning: `${VIEW.reasoning} See https://example.com/signals` }, "x-abc123", "2026-12-28").body, VIEW_HEADINGS), []);
+  const message = publishedMessage({ kind: "view", id: "x-abc123", entry: VIEW, summary: "概要。", page: "https://algorover.github.io/agent-community/views/x-abc123.html" });
+  assert.ok(message.includes("有用户分享了一条市场观点，已公开"));
 });
 
 test("the topic the review chose is written just before source, and left out when there is none", () => {

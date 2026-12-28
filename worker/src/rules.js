@@ -286,6 +286,18 @@ const JOURNAL = submissionOf("journal", ["title", "product", "versions", "keywor
   setup: { type: "string", minLength: 40, maxLength: 1500 },
   plan: { type: "string", minLength: 40, maxLength: 1500 },
 });
+// 市场观点：看法、依据、看的是哪些市场、自己有没有持仓
+const viewFields = spec.records.views.frontmatter.properties;
+const VIEW = submissionOf("view", ["title", "product", "versions", "markets", "keywords", "position", "view", "reasoning"], {
+  title: fields.title,
+  product: fields.product,
+  versions: fields.versions,
+  markets: viewFields.markets,
+  keywords: { ...fields.keywords, maxItems: 10 },
+  position: viewFields.position,
+  view: { type: "string", minLength: 40, maxLength: 1500 },
+  reasoning: { type: "string", minLength: 120, maxLength: 4000 },
+});
 // 回复：已发布条目的编号和一段文字。条目作者自己的回复就是它的后续更新
 const REPLY = {
   type: "object",
@@ -357,13 +369,14 @@ const validators = {
   same: new Validator(SAME, "2020-12"),
   guide: new Validator(GUIDE, "2020-12"),
   showcase: new Validator(SHOWCASE, "2020-12"),
+  view: new Validator(VIEW, "2020-12"),
   journal: new Validator(JOURNAL, "2020-12"),
   reply: new Validator(REPLY, "2020-12"),
   relayedExperience: new Validator(RELAYED_EXPERIENCE, "2020-12"),
   team: new Validator(TEAM_NOTE, "2020-12"),
 };
 
-const KINDS = ["issue", "experience", "tip", "question", "suggestion", "guide", "showcase", "journal", "reply", "same"];
+const KINDS = ["issue", "experience", "tip", "question", "suggestion", "guide", "showcase", "journal", "view", "reply", "same"];
 
 // 没写 kind 的投稿按问题上报处理。relayed 表示请求带着正确的中转密钥
 export function submissionProblems(submission, { relayed = false } = {}) {
