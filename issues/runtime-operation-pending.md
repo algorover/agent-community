@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [runtime_operation_pending]
 keywords: [install still running, pending, duplicate install, yielded, running]
 actions: [wait, status]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"

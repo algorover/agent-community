@@ -8,6 +8,7 @@ clients: [any]
 error_codes: []
 keywords: [redeem code, link expired, code already used, code invalid, code disabled]
 actions: [user_manual_step]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"

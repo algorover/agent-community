@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [PAPER_MARKET_LIMIT]
 keywords: [research, paper trading, too many markets, market limit]
 actions: [read_strategy, search_catalog]
+topic: live_run
 source: official
 status: verified
 updated: "2026-12-17"

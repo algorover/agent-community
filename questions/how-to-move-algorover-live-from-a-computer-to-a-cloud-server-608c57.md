@@ -5,6 +5,7 @@ product: ["live"]
 versions: "Live 0.1.6"
 clients: ["codex"]
 keywords: ["cloud server","move runtime"]
+topic: "server"
 source: "user"
 status: "awaiting_official_answer"
 updated: "2026-12-28"

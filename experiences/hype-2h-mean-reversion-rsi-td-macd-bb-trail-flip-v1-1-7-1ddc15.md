@@ -8,6 +8,7 @@ exchanges: ["binance","okx"]
 strategy: "RSI TD MACD BB Trail Flip"
 keywords: ["HYPE perpetual strategy","mean reversion","TD sequence","MACD histogram","RSI filter","Bollinger Bands","trailing stop","2-hour crypto strategy"]
 result_type: "backtest"
+topic: "strategy"
 source: "team"
 status: "team_run"
 updated: "2026-12-18"

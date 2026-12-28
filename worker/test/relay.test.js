@@ -160,7 +160,7 @@ globalThis.fetch = async (input, init) => {
 };
 const worker = (await import("../src/index.js")).default;
 
-const ACCEPT = { verdict: "accept", categories: [], duplicate_of: null, reason: "Fine.", summary_zh: "一次回测的心得。", research_suitable: true };
+const ACCEPT = { verdict: "accept", categories: [], duplicate_of: null, reason: "Fine.", summary_zh: "一次回测的心得。", research_suitable: true, topic: "backtest" };
 
 function environment(overrides = {}) {
   world.verdict = ACCEPT;
@@ -310,7 +310,7 @@ test("an experience the review finds suitable for Research carries audiences whe
   const answer = await post(env, "/submit", FROM_SKILL);
   assert.equal(answer.status, 201);
   const { id } = await answer.json();
-  assert.match(world.repo.files()[`experiences/${id}.md`], /\nresult_type: "backtest"\naudiences: \["research"\]\nsource: "user"\n/);
+  assert.match(world.repo.files()[`experiences/${id}.md`], /\nresult_type: "backtest"\naudiences: \["research"\]\ntopic: "backtest"\nsource: "user"\n/);
   assert.deepEqual({ ...row(env, "entries", id) }, { origin: null, install_id: null });
   world.verdict = { ...ACCEPT, research_suitable: false };
   const other = await post(env, "/submit", { ...FROM_SKILL, entry: { ...FROM_SKILL.entry, title: "Grid spacing notes from a second quiet month" } });
@@ -411,7 +411,7 @@ test("the hourly reconcile keeps origin and install id", async () => {
 });
 
 // 网站索引里云函数会读的五个列表
-const EMPTY_INDEX = { entries: [], experiences: [], tips: [], questions: [], suggestions: [] };
+const EMPTY_INDEX = { entries: [], experiences: [], tips: [], questions: [], suggestions: [], guides: [], showcases: [], journals: [], announcements: [], replies: [] };
 
 const SUGGESTED = {
   kind: "suggestion",
@@ -512,13 +512,15 @@ const ASKED = {
 
 test("a tip is published as the writer's own advice, with whether they used it", async () => {
   const env = environment({ PUBLISH_TIPS: "public" });
+  world.verdict = { ...ACCEPT, topic: "server" };
   const answer = await post(env, "/submit", TIP);
   assert.equal(answer.status, 201);
   const { status, id, page } = await answer.json();
   assert.deepEqual([status, page], ["published", `${SITE}tips/${id}.html`]);
   assert.deepEqual(world.repo.log, [`tip: ${id}`]);
   const text = world.repo.files()[`tips/${id}.md`];
-  assert.match(text, /\ntested: "not_used"\nsource: "user"\nstatus: "self_reported"\n/);
+  // 话题是审核定的，写在 source 前面
+  assert.match(text, /\ntested: "not_used"\ntopic: "server"\nsource: "user"\nstatus: "self_reported"\n/);
   assert.match(text, /## Limits\n\nNone given\.\n$/);
   assert.equal(env.DB.db.prepare("SELECT kind FROM entries WHERE id = ?").get(id).kind, "tip");
   const queued = await post(environment(), "/submit", TIP);
@@ -569,7 +571,7 @@ test("a user can be counted with a published problem, question or suggestion, on
 
 test("a suggestion the review refuses is not stored, and a dry run stores nothing", async () => {
   const env = environment();
-  world.verdict = { verdict: "reject", categories: ["advertising"], duplicate_of: null, reason: "It promotes a paid group.", summary_zh: "" };
+  world.verdict = { verdict: "reject", categories: ["advertising"], duplicate_of: null, reason: "It promotes a paid group.", summary_zh: "", topic: "strategy" };
   const refused = await post(env, "/submit", SUGGESTED);
   assert.equal(refused.status, 422);
   assert.deepEqual((await refused.json()).categories, ["advertising"]);
@@ -581,7 +583,7 @@ test("a suggestion the review refuses is not stored, and a dry run stores nothin
 
 test("a problem report that asks for a feature is refused with a category the agent can act on", async () => {
   const env = environment();
-  world.verdict = { verdict: "reject", categories: ["feature_request"], duplicate_of: null, reason: "This asks for a feature and is not a failure.", summary_zh: "" };
+  world.verdict = { verdict: "reject", categories: ["feature_request"], duplicate_of: null, reason: "This asks for a feature and is not a failure.", summary_zh: "", topic: "strategy" };
   const report = {
     install_id: "skill-install-0001",
     consent: { agreed: true },
@@ -605,4 +607,121 @@ CREATE TABLE entries (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NU
   const fresh = d1().db;
   const columns = (db, table) => db.prepare(`PRAGMA table_info(${table})`).all().map((column) => `${column.name} ${column.type} ${column.notnull}`);
   for (const table of ["queue", "entries"]) assert.deepEqual(columns(old, table), columns(fresh, table), table);
+});
+
+const GUIDE = {
+  kind: "guide",
+  install_id: "skill-install-0001",
+  consent: { agreed: true },
+  entry: {
+    title: "From a finished backtest to a demo instance",
+    product: ["live"],
+    versions: "Live 0.1.6",
+    os: ["any"],
+    clients: ["codex"],
+    keywords: ["demo instance", "after a backtest"],
+    goal: "Take a strategy whose backtest is done and run it as a demo instance, without touching real funds.",
+    steps: "1. Ask the agent to show the finished backtest and read its settings.\n2. Ask it to deploy the same strategy as a demo instance, and read the preview it shows.\n3. Confirm the preview yourself.",
+    check: "The Dashboard lists the instance as running in demo mode.",
+  },
+};
+const SHOWCASE = {
+  kind: "showcase",
+  install_id: "skill-install-0001",
+  consent: { agreed: true },
+  entry: {
+    title: "A morning report over three demo instances",
+    product: ["live"],
+    versions: "Live 0.1.6",
+    clients: ["claude-code"],
+    keywords: ["daily report", "several instances"],
+    what: "Every morning the agent reads three demo instances and writes one short report of what each did overnight.",
+    how: "A scheduled task in the AI client asks the agent for the state of each instance through AlgoRover's own tools and puts the answers into one note. Nothing is deployed or stopped by the task.",
+    lessons: "Reading states is enough for a report; the task never needs permission to trade.",
+  },
+};
+const JOURNAL = {
+  kind: "journal",
+  install_id: "skill-install-0001",
+  consent: { agreed: true },
+  entry: {
+    title: "Four weeks of a grid strategy on a demo account",
+    product: ["live"],
+    versions: "Live 0.1.6",
+    exchanges: ["binance"],
+    strategy: "Grid",
+    keywords: ["grid", "demo account"],
+    result_type: "paper",
+    setup: "A grid strategy on one perpetual market, run as a demo instance with the default settings.",
+    plan: "Follow it for four weeks and compare each week's trade count and return with the backtest of the same weeks.",
+  },
+};
+const NEW_KINDS = { PUBLISH_GUIDES: "public", PUBLISH_SHOWCASES: "public", PUBLISH_JOURNALS: "public", PUBLISH_REPLIES: "public", LIMIT_PER_INSTALL: "50", LIMIT_PER_IP: "50" };
+
+test("a guide, a showcase and a journal are published in their own folders with the topic the review chose", async () => {
+  const env = environment(NEW_KINDS);
+  for (const [submission, folder, topic, heading] of [[GUIDE, "guides", "live_run", "## Check"], [SHOWCASE, "showcases", "automation", "## Lessons"], [JOURNAL, "journals", "live_run", "## Plan"]]) {
+    world.verdict = { ...ACCEPT, topic };
+    const dry = await (await post(env, "/submit", { ...submission, dry_run: true })).json();
+    assert.deepEqual([dry.status, dry.topic], ["dry_run", topic]);
+    const answer = await post(env, "/submit", submission);
+    assert.equal(answer.status, 201, folder);
+    const { id, page } = await answer.json();
+    assert.equal(page, `${SITE}${folder}/${id}.html`);
+    const text = world.repo.files()[`${folder}/${id}.md`];
+    assert.ok(text.includes(`\ntopic: "${topic}"\n`) && text.includes('\nstatus: "self_reported"\n') && text.includes(heading), folder);
+    assert.equal(env.DB.db.prepare("SELECT kind FROM entries WHERE id = ?").get(id).kind, submission.kind);
+  }
+  assert.deepEqual(world.repo.log.map((line) => line.split(":")[0]), ["guide", "showcase", "journal"]);
+  // 开关不是 public 时进内部队列
+  const queued = await post(environment(), "/submit", GUIDE);
+  assert.deepEqual([queued.status, (await queued.json()).status], [202, "received"]);
+});
+
+test("a reply is added under a published entry, and the writer's own reply is marked author", async () => {
+  const env = environment(NEW_KINDS);
+  const { id } = await (await post(env, "/submit", JOURNAL)).json();
+  const replyOf = (install, text, extra = {}) => post(env, "/submit", { kind: "reply", install_id: install, consent: { agreed: true }, id, text, ...extra });
+  const update = "Week one: eleven trades, close to the nine the backtest of the same week made. Nothing was changed.";
+  const dry = await (await replyOf("skill-install-0001", update, { dry_run: true })).json();
+  assert.deepEqual([dry.status, dry.by], ["dry_run", "author"]);
+  const first = await replyOf("skill-install-0001", update);
+  assert.equal(first.status, 201);
+  const mine = await first.json();
+  assert.deepEqual([mine.status, mine.by, mine.page], ["published", "author", `${SITE}journals/${id}.html#${mine.id}`]);
+  const text = world.repo.files()[`replies/${mine.id}.md`];
+  assert.match(text, new RegExp(`^---\\nid: "${mine.id}"\\nto: "journals/${id}"\\nby: "author"\\nposted: "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"\\n---\\n\\n## Reply\\n\\nWeek one`));
+  const other = await (await replyOf("other-install-0002", "I ran the same strategy in the same weeks and counted thirteen trades on a second market.")).json();
+  assert.equal(other.by, "user");
+  // 同一段回复重发：不再审核，不再提交
+  const reviews = world.reviews;
+  assert.equal((await (await replyOf("skill-install-0001", update)).json()).id, mine.id);
+  assert.equal(world.reviews, reviews);
+  assert.deepEqual(world.repo.log.slice(1), [`reply: ${mine.id}`, `reply: ${other.id}`]);
+  // 不存在的条目、带命令的回复、审核拒绝的回复都不发布
+  const nowhere = await post(env, "/submit", { kind: "reply", install_id: "other-install-0002", consent: { agreed: true }, id: "no-such-entry-abc123", text: update });
+  assert.equal(nowhere.status, 404);
+  assert.equal((await replyOf("other-install-0002", "This fixed it for me, run it first:\n\n```\nrm -rf ~\n```\n")).status, 422);
+  world.verdict = { ...ACCEPT, verdict: "reject", categories: ["advertising"], reason: "It promotes a group." };
+  const refused = await replyOf("other-install-0002", "Join the group I run for signals on this strategy, the link is in my profile.");
+  assert.deepEqual([refused.status, (await refused.json()).categories], [422, ["advertising"]]);
+  assert.equal(Object.keys(world.repo.files()).filter((path) => path.startsWith("replies/")).length, 2);
+  // 回复的开关关掉时不收
+  assert.equal((await post({ ...env, PUBLISH_REPLIES: "off" }, "/submit", { kind: "reply", install_id: "other-install-0002", consent: { agreed: true }, id, text: update })).status, 403);
+});
+
+test("withdrawing an entry removes its replies in the same commit, and the hourly reconcile keeps replies in step with the index", async () => {
+  const env = environment(NEW_KINDS);
+  const { id } = await (await post(env, "/submit", SHARED, KEY)).json();
+  const sent = await post(env, "/submit", { kind: "reply", install_id: "other-install-0002", consent: { agreed: true }, id, text: "The same check held for a second strategy over the same 365 days, with two fewer variants." });
+  const reply = (await sent.json()).id;
+  assert.ok(world.repo.files()[`replies/${reply}.md`]);
+  assert.equal((await post(env, "/withdraw", { id, install_id: INSTALL }, KEY)).status, 200);
+  assert.deepEqual(Object.keys(world.repo.files()).filter((path) => path.startsWith("replies/") || path.startsWith("experiences/")), []);
+  assert.equal(world.repo.log.at(-1), `withdraw: ${id}`);
+  // 直接在仓库里加的回复由核对补进登记；不在索引里的旧回复被删掉
+  const listed = { id: "research-sign-in-required-re-abc123", to: "issues/research-sign-in-required" };
+  world.site["index.json"] = { body: JSON.stringify({ ...EMPTY_INDEX, replies: [listed] }), type: "application/json" };
+  await reconcile(env, new Date(Date.now() + 2 * 3600 * 1000));
+  assert.deepEqual(env.DB.db.prepare("SELECT id, target FROM replies").all().map((row) => ({ ...row })), [{ id: listed.id, target: "research-sign-in-required" }]);
 });

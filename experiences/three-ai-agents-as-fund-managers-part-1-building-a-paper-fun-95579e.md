@@ -8,6 +8,7 @@ strategy: "A fund of catalog strategies, chosen by three AI agents"
 method: "Pass marks were fixed first, three selection programs were locked, then judged once on sealed months and later on two more unseen periods."
 keywords: ["fund of strategies","multi-agent voting","daily meeting","event trigger","one-shot exam","stale price fill","performance persistence","paper fund","risk limits","series"]
 result_type: "backtest"
+topic: "automation"
 source: "user"
 status: "self_reported"
 updated: "2026-12-25"

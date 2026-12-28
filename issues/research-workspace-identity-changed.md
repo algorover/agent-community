@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [WORKSPACE_IDENTITY_CHANGED]
 keywords: [research, settings changed, expected_revision, configuration_revision, save strategy settings]
 actions: [read_settings]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-17"

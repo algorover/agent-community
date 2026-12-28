@@ -237,6 +237,69 @@ const SUGGESTION = {
     },
   },
 };
+// 其余几类投稿的外层都一样，只有 kind 和 entry 不同
+const submissionOf = (kind, required, properties) => ({
+  ...SUBMISSION,
+  required: ["kind", "install_id", "consent", "entry"],
+  properties: {
+    kind: { const: kind },
+    install_id: SUBMISSION.properties.install_id,
+    consent: SUBMISSION.properties.consent,
+    dry_run: SUBMISSION.properties.dry_run,
+    entry: { type: "object", additionalProperties: false, required, properties },
+  },
+});
+// 教程：做成一件事的步骤，以及怎么确认做成了
+const GUIDE = submissionOf("guide", ["title", "product", "versions", "os", "clients", "keywords", "goal", "steps", "check"], {
+  title: fields.title,
+  product: fields.product,
+  versions: fields.versions,
+  os: fields.os,
+  clients: fields.clients,
+  exchanges: fields.exchanges,
+  keywords: { ...fields.keywords, maxItems: 10 },
+  goal: { type: "string", minLength: 40, maxLength: 1000 },
+  steps: { type: "string", minLength: 80, maxLength: 4000 },
+  check: { type: "string", minLength: 20, maxLength: 1500 },
+});
+// 展示：搭了什么、怎么搭的、学到什么
+const SHOWCASE = submissionOf("showcase", ["title", "product", "versions", "clients", "keywords", "what", "how", "lessons"], {
+  title: fields.title,
+  product: fields.product,
+  versions: fields.versions,
+  clients: fields.clients,
+  exchanges: fields.exchanges,
+  keywords: { ...fields.keywords, maxItems: 10 },
+  what: { type: "string", minLength: 40, maxLength: 1500 },
+  how: { type: "string", minLength: 80, maxLength: 3000 },
+  lessons: { type: "string", minLength: 20, maxLength: 1500 },
+});
+// 运行记录的开头：跑什么、打算怎么判断。之后的更新用回复追加
+const JOURNAL = submissionOf("journal", ["title", "product", "versions", "keywords", "result_type", "setup", "plan"], {
+  title: fields.title,
+  product: fields.product,
+  versions: fields.versions,
+  exchanges: fields.exchanges,
+  strategy: shared.strategy,
+  keywords: { ...fields.keywords, maxItems: 10 },
+  result_type: spec.records.journals.frontmatter.properties.result_type,
+  setup: { type: "string", minLength: 40, maxLength: 1500 },
+  plan: { type: "string", minLength: 40, maxLength: 1500 },
+});
+// 回复：已发布条目的编号和一段文字。条目作者自己的回复就是它的后续更新
+const REPLY = {
+  type: "object",
+  additionalProperties: false,
+  required: ["kind", "install_id", "consent", "id", "text"],
+  properties: {
+    kind: { const: "reply" },
+    install_id: SUBMISSION.properties.install_id,
+    consent: SUBMISSION.properties.consent,
+    dry_run: SUBMISSION.properties.dry_run,
+    id: SAME.properties.id,
+    text: { type: "string", minLength: 40, maxLength: 2000 },
+  },
+};
 // 只有经 Research 中转（带中转密钥）的经验稿才能带的两项：策略在目录里的编号和版本，结果由谁填写。
 // audiences 由审核决定，谁的投稿都不能带
 const RELAY_FIELDS = ["strategy_ref", "result_source"];
@@ -292,11 +355,15 @@ const validators = {
   question: new Validator(QUESTION, "2020-12"),
   suggestion: new Validator(SUGGESTION, "2020-12"),
   same: new Validator(SAME, "2020-12"),
+  guide: new Validator(GUIDE, "2020-12"),
+  showcase: new Validator(SHOWCASE, "2020-12"),
+  journal: new Validator(JOURNAL, "2020-12"),
+  reply: new Validator(REPLY, "2020-12"),
   relayedExperience: new Validator(RELAYED_EXPERIENCE, "2020-12"),
   team: new Validator(TEAM_NOTE, "2020-12"),
 };
 
-const KINDS = ["issue", "experience", "tip", "question", "suggestion", "same"];
+const KINDS = ["issue", "experience", "tip", "question", "suggestion", "guide", "showcase", "journal", "reply", "same"];
 
 // 没写 kind 的投稿按问题上报处理。relayed 表示请求带着正确的中转密钥
 export function submissionProblems(submission, { relayed = false } = {}) {
@@ -308,7 +375,7 @@ export function submissionProblems(submission, { relayed = false } = {}) {
   const validator = team ? validators.team : relayed && userExperience ? validators.relayedExperience : validators[kind];
   const result = validator.validate(submission);
   if (result.valid) {
-    if (kind !== "same" && !relayed && submission.entry.product.includes("research")) return ["Research submissions require the Research relay"];
+    if (submission.entry && !relayed && submission.entry.product.includes("research")) return ["Research submissions require the Research relay"];
     return [];
   }
   const problems = result.errors.map((error) => `${error.instanceLocation}: ${error.error}`);

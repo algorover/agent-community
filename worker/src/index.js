@@ -1,9 +1,9 @@
 import spec from "../../schema/entries.json" with { type: "json" };
-import { FOLDERS, chinaDay, compose, composeExperience, composeQuestion, composeSuggestion, composeTeamNote, composeTip, slug } from "./entry.js";
+import { FOLDERS, REPLIES, REPLY_HEADINGS, chinaDay, compose, composeExperience, composeGuide, composeJournal, composeQuestion, composeReply, composeShowcase, composeSuggestion, composeTeamNote, composeTip, slug } from "./entry.js";
 import { answerPending } from "./answer.js";
 import { COMMIT_ATTEMPTS, commitTree, createFile, headSha, readFileIfExists, repoToken } from "./github.js";
 import { notifyPublished, notifyTeam } from "./notify.js";
-import { allCounts, candidates, dropEntry, dropQueued, enqueue, entryById, findByTitle, findQueued, listKind, queuedById, reconcile, record, reportedKeys, second, secondCount, titleKey } from "./registry.js";
+import { allCounts, candidates, dropEntry, dropQueued, enqueue, entryById, findByTitle, findQueued, listKind, ownerKey, queuedById, reconcile, record, recordOwner, recordReply, repliesTo, reportedKeys, second, secondCount, titleKey } from "./registry.js";
 import { review } from "./review.js";
 import { bodyProblems, loggable, secretProblems, submissionProblems } from "./rules.js";
 
@@ -18,7 +18,7 @@ const CLOSED = "closed.json";
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INSTALL_ID = /^[A-Za-z0-9_-]{8,64}$/;
 // 经本域名只读转发的网站文件：索引、已处理清单和单条条目。其他 GET 一律 404
-const READABLE = /^\/(?:index\.json|closed\.json|(?:issues|experiences|tips|questions|suggestions)\/[a-z0-9]+(?:-[a-z0-9]+)*\.md)$/;
+const READABLE = /^\/(?:index\.json|closed\.json|(?:issues|experiences|tips|questions|suggestions|guides|showcases|journals|announcements|replies)\/[a-z0-9]+(?:-[a-z0-9]+)*\.md)$/;
 // 能被「我也遇到」「我也需要」计数的条目种类
 const SECONDED = ["issue", "question", "suggestion"];
 const READ_CACHE_SECONDS = 60;
@@ -108,6 +108,7 @@ async function submit(request, env, ctx, relayed) {
 
   const { entry, install_id: installId, kind = "issue", dry_run: dryRun = false, source = "user" } = submission;
   if (kind === "same") return same(request, env, submission, relayed);
+  if (kind === "reply") return reply(request, env, ctx, submission, relayed);
   const team = source === "team";
   // 自称团队的投稿要带团队密钥；没配密钥时一律不收，别人自己写 source 不起作用
   if (team && !(env.TEAM_KEY && request.headers.get("X-Team-Key") === env.TEAM_KEY)) {
@@ -127,8 +128,13 @@ async function submit(request, env, ctx, relayed) {
     entry: `${spec.site.base_url}${FOLDERS[other.kind]}/${other.id}.md`,
     reason: "An entry with this title is already published.",
   });
-  const composed = { issue: compose, experience: composeExperience, tip: composeTip, question: composeQuestion, suggestion: composeSuggestion };
-  const { text, body } = (team ? composeTeamNote : composed[kind])(entry, id, day);
+  const composed = {
+    issue: compose, experience: composeExperience, tip: composeTip, question: composeQuestion, suggestion: composeSuggestion,
+    guide: composeGuide, showcase: composeShowcase, journal: composeJournal,
+  };
+  const composeIt = team ? composeTeamNote : composed[kind];
+  // 先不带话题拼一次，只为检查正文；话题由审核定，审核通过后再拼成最终的条目
+  const { body } = composeIt(entry, id, day);
   // 用户填的每一段文字都过一遍密钥和个人信息的规则
   const texts = Object.values(entry).flat().filter((value) => typeof value === "string");
   const headings = team ? spec.records.experiences.team_headings : spec.records[folder].headings;
@@ -172,11 +178,12 @@ async function submit(request, env, ctx, relayed) {
   }
 
   // 试运行到这里为止：各项检查和审核都走过了，不进队列、不发布、不提醒，也不记「这个安装报过这个码」
-  if (dryRun) return answer(200, { status: "dry_run", id, note: "Passed every check. Nothing was stored or published." });
+  if (dryRun) return answer(200, { status: "dry_run", id, topic: verdict.topic, note: "Passed every check. Nothing was stored or published." });
 
   // 只有用户经验能由审核补充 Research 展示范围，团队文章保留双语格式和来源。
   const addAudience = !team && kind === "experience" && verdict.research_suitable && !entry.product.includes("research");
-  const final = addAudience ? composeExperience(entry, id, day, { audiences: ["research"] }).text : text;
+  const final = composeIt(entry, id, day, { topic: verdict.topic, ...(addAudience ? { audiences: ["research"] } : {}) }).text;
+  const installKey = await sha256(installId);
 
   // 每类投稿各有一个开关。是 queue 时，审核通过的投稿只进内部队列，由团队看过再放进仓库；是 public 时直接发布
   const publish = {
@@ -185,9 +192,13 @@ async function submit(request, env, ctx, relayed) {
     tip: env.PUBLISH_TIPS,
     question: env.PUBLISH_QUESTIONS,
     suggestion: env.PUBLISH_SUGGESTIONS,
+    guide: env.PUBLISH_GUIDES,
+    showcase: env.PUBLISH_SHOWCASES,
+    journal: env.PUBLISH_JOURNALS,
   }[kind];
   if (publish !== "public") {
     await enqueue(env.DB, kind, id, entry.title, submissionHash, `${folder}/${id}.md`, final, now, origin);
+    if (!team) await recordOwner(env.DB, id, installKey);
     await remember();
     // 投稿已经存好，提醒在回复之后发；发不出去会记进云函数日志，不影响这次投稿
     ctx.waitUntil(notifyTeam(env, { kind, source, id, path: `${folder}/${id}.md`, text: final, entry, summary: verdict.summary_zh }));
@@ -202,6 +213,7 @@ async function submit(request, env, ctx, relayed) {
   // 审核期间另一份同标题的稿先写进去了
   if (!created) return sameTitle({ kind, id });
   await record(env.DB, kind, id, entry, submissionHash, now, origin);
+  if (!team) await recordOwner(env.DB, id, installKey);
   await remember();
   // 经验和功能建议已经公开，群里的消息在回复之后发；发不出去会记进云函数日志，不影响这次投稿
   if (kind !== "issue") ctx.waitUntil(notifyPublished(env, { kind, id, entry, summary: verdict.summary_zh, page: published.page, source }));
@@ -220,6 +232,41 @@ async function same(request, env, { id, install_id: installId, dry_run: dryRun =
   }
   if (dryRun) return answer(200, { status: "dry_run", id, count: await secondCount(env.DB, id), note: "Passed every check. Nothing was counted." });
   return answer(200, { status: "counted", id, count: await second(env.DB, id, await sha256(installId), new Date()) });
+}
+
+// 回复：给一条已发布的条目加一段文字，存成 replies/ 下的一个文件。条目作者自己的回复标为 author，
+// 运行记录的每次更新就是这样追加的。回复过规则和模型审核后直接公开；开关不是 public 时不收
+async function reply(request, env, ctx, { id: target, text, install_id: installId, dry_run: dryRun = false }, relayed) {
+  if (env.PUBLISH_REPLIES !== "public") return reject(403, ["replies are closed right now"]);
+  const entry = await entryById(env.DB, target);
+  if (!entry) return reject(404, ["no published entry has this id"]);
+  const to = `${FOLDERS[entry.kind]}/${target}`;
+  const now = new Date();
+  const by = (await ownerKey(env.DB, target)) === (await sha256(installId)) ? "author" : "user";
+  const id = `${target}-re-${(await sha256(JSON.stringify([target, text]))).slice(0, 6)}`;
+  const composed = composeReply(text, id, to, by, now);
+  const refused = [...secretProblems([text]), ...bodyProblems(composed.body, REPLY_HEADINGS)];
+  if (refused.length) return reject(422, refused);
+  const published = { status: "published", id, by, page: `${spec.site.base_url}${to}.html#${id}`, note: "The reply appears on the entry's page about a minute after publishing." };
+  // 同一段回复的重发直接回上一次的结果
+  if ((await repliesTo(env.DB, target)).includes(id)) return answer(201, published);
+  if (await overLimit(env, await limitCounters(env, chinaDay(now), installId, request, relayed, dryRun))) {
+    return reject(429, ["daily submission limit reached; try again tomorrow"]);
+  }
+  const token = await repoToken(env);
+  const file = await readFileIfExists(env, token, `${to}.md`);
+  // 登记表比仓库晚：条目刚被删掉时这里读不到
+  if (!file) return reject(404, ["no published entry has this id"]);
+  const verdict = await review(env.ANTHROPIC_API_KEY, "reply", { to: { kind: entry.kind, text: file.text }, by, text }, []);
+  if (verdict.verdict !== "accept" || verdict.categories.length) {
+    return reject(422, [verdict.reason], { categories: verdict.categories, logged: ["model review", ...verdict.categories] });
+  }
+  if (dryRun) return answer(200, { status: "dry_run", id, by, note: "Passed every check. Nothing was stored or published." });
+  if (await createFile(env, token, `${REPLIES}/${id}.md`, composed.text, `reply: ${id}`)) {
+    await recordReply(env.DB, id, target, now);
+    ctx.waitUntil(notifyPublished(env, { kind: "reply", id, entry: { title: entry.title, kind: entry.kind }, by, summary: verdict.summary_zh, page: published.page }));
+  }
+  return answer(201, published);
 }
 
 // 撤回：只认中转密钥，只撤经中转来、安装编号一致的稿。还在队列里的删队列行；已发布的在一次提交里
@@ -284,6 +331,10 @@ async function removePublished(env, entry) {
     if (!Array.isArray(items)) throw new Error(`${CLOSED} is not a list`);
     const changes = [];
     if (file) changes.push({ path, text: null });
+    // 条目下面的回复跟着一起删，否则网站的检查不通过
+    const posts = (await repliesTo(env.DB, entry.id)).map((id) => `${REPLIES}/${id}.md`);
+    const present = await Promise.all(posts.map((post) => readFileIfExists(env, token, post, head)));
+    changes.push(...posts.filter((_, i) => present[i]).map((post) => ({ path: post, text: null })));
     if (!items.some((item) => item?.id === entry.id)) changes.push({ path: CLOSED, text: closedText([...items, { id: entry.id, outcome: "withdrawn" }]) });
     if (!changes.length) return;
     if (await commitTree(env, token, head, changes, `withdraw: ${entry.id}`)) return;

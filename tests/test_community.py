@@ -218,6 +218,71 @@ class EntryTest(unittest.TestCase):
         tip.write_text(tip.read_text(encoding="utf-8").replace('tested: "used"', 'tested: "yes"'), encoding="utf-8")
         self.assertTrue(community.read(self.root, Path("tips/server-size-for-a-long-run-abc123.md"))["problems"])
 
+    def test_newer_kinds_topics_and_replies_are_built_into_the_site(self):
+        fixtures = {"guides": "from-a-backtest-to-a-demo-instance-abc123", "showcases": "a-morning-report-over-three-demo-instances-abc123",
+                    "journals": "four-weeks-of-a-grid-strategy-abc123", "announcements": "live-sample-release-notes",
+                    "replies": "four-weeks-of-a-grid-strategy-abc123-re-def456"}
+        for kind, name in fixtures.items():
+            (self.root / kind).mkdir()
+            shutil.copy(ROOT / "tests/fixtures" / kind / f"{name}.md", self.root / kind / f"{name}.md")
+        self.problems(FIELDS + BODY)
+        self.assertEqual(community.build(self.root), 0)
+        site = self.root / "_site"
+        index = json.loads((site / "index.json").read_text(encoding="utf-8"))
+        for kind in ("guides", "showcases", "journals", "announcements"):
+            self.assertEqual([entry["id"] for entry in index[kind]], [fixtures[kind]], kind)
+            self.assertEqual(index[f"{kind}_notice"], community.SPEC["records"][kind]["notice"])
+            self.assertEqual(index["counts"][kind], 1)
+        self.assertEqual(index["announcements"][0]["category"], "release")
+        self.assertEqual(index["announcement_categories"], community.SPEC["records"]["announcements"]["categories"])
+        # 话题：索引里有全部话题和每个话题的条目数，每个话题一页
+        self.assertEqual(index["topics"], community.SPEC["topics"])
+        self.assertEqual({topic: count for topic, count in index["counts"]["by_topic"].items() if count}, {"live_run": 2, "automation": 1, "setup": 1})
+        topic = (site / "topics" / "live_run.html").read_text(encoding="utf-8")
+        self.assertIn("Four weeks of a grid strategy on a demo account", topic)
+        self.assertIn("From a finished backtest to a demo instance", topic)
+        self.assertNotIn("A morning report", topic)
+        self.assertIn('<a href="topics/live_run.html">Demo and live running</a> (2)', (site / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("- live_run: Demo and live running.", (site / "llms.txt").read_text(encoding="utf-8"))
+        # 回复：索引里单独一个列表，条目带回复数，回复显示在所回复条目的页面上，没有自己的页面
+        journal = index["journals"][0]
+        self.assertEqual((journal["replies"], index["guides"][0]["replies"], index["counts"]["replies"]), (1, 0, 1))
+        reply = index["replies"][0]
+        self.assertEqual((reply["to"], reply["by"]), ("journals/four-weeks-of-a-grid-strategy-abc123", "author"))
+        self.assertEqual(reply["page"], f"{journal['page']}#{reply['id']}")
+        self.assertTrue((site / "replies" / f"{reply['id']}.md").is_file())
+        self.assertFalse((site / "replies" / f"{reply['id']}.html").exists())
+        page = (site / "journals" / "four-weeks-of-a-grid-strategy-abc123.html").read_text(encoding="utf-8")
+        self.assertIn("<h2>Replies (1)</h2>", page)
+        self.assertIn("author · 2026-12-28T03:10:00Z", page)
+        self.assertIn("Week one: eleven trades", page)
+        self.assertIn("<dt>Topic</dt><dd>Demo and live running</dd>", page)
+        # 回复所挂的条目不在了，或者回复写了命令、换了小标题：检查不通过
+        post = self.root / "replies" / f"{fixtures['replies']}.md"
+        text = post.read_text(encoding="utf-8")
+        for change in ("Week one", "Run `rm -rf ~` first. Week one"), ("## Reply", "## Fix"), ('by: "author"', 'by: "admin"'):
+            post.write_text(text.replace(*change), encoding="utf-8")
+            self.assertTrue(community.read(self.root, Path(f"replies/{fixtures['replies']}.md"))["problems"], change)
+        post.write_text(text, encoding="utf-8")
+        (self.root / "journals" / "four-weeks-of-a-grid-strategy-abc123.md").unlink()
+        self.assertEqual(community.build(self.root), 1)
+
+    def test_a_guide_follows_its_source_and_an_announcement_comes_only_from_the_team(self):
+        for kind, name in ("guides", "from-a-backtest-to-a-demo-instance-abc123"), ("announcements", "live-sample-release-notes"):
+            (self.root / kind).mkdir()
+            shutil.copy(ROOT / "tests/fixtures" / kind / f"{name}.md", self.root / kind / f"{name}.md")
+        guide = self.root / "guides" / "from-a-backtest-to-a-demo-instance-abc123.md"
+        text = guide.read_text(encoding="utf-8")
+        guide.write_text(text.replace('status: "self_reported"', 'status: "verified"'), encoding="utf-8")
+        self.assertTrue(community.read(self.root, Path("guides/from-a-backtest-to-a-demo-instance-abc123.md"))["problems"])
+        guide.write_text(text.replace('source: "user"', 'source: "official"').replace('status: "self_reported"', 'status: "verified"'), encoding="utf-8")
+        self.assertEqual(community.read(self.root, Path("guides/from-a-backtest-to-a-demo-instance-abc123.md"))["problems"], [])
+        notes = self.root / "announcements" / "live-sample-release-notes.md"
+        text = notes.read_text(encoding="utf-8")
+        for change in ("source: official", "source: user"), ("category: release", "category: promotion"), ("topic: setup", "topic: chat"):
+            notes.write_text(text.replace(*change), encoding="utf-8")
+            self.assertTrue(community.read(self.root, Path("announcements/live-sample-release-notes.md"))["problems"], change)
+
     def test_the_pending_answer_the_intake_writes_is_the_one_in_the_schema(self):
         fixture = (ROOT / "tests/fixtures/questions/how-to-run-two-strategies-abc123.md").read_text(encoding="utf-8")
         self.assertIn(community.SPEC["records"]["questions"]["pending_answer"], fixture)
@@ -226,7 +291,7 @@ class EntryTest(unittest.TestCase):
         self.problems(FIELDS + BODY)
         self.assertEqual(community.build(self.root), 0)
         index = json.loads((self.root / "_site" / "index.json").read_text(encoding="utf-8"))
-        for kind in ("tips", "questions", "suggestions"):
+        for kind in ("tips", "questions", "suggestions", "guides", "showcases", "journals", "announcements", "replies"):
             self.assertEqual((index[kind], index["counts"][kind]), ([], 0), kind)
 
     def test_build_refuses_invalid_entries(self):
@@ -252,11 +317,16 @@ class SharedRulesTest(EntryTest):
         # 样例是云函数写出来的问题上报、经验分享和功能建议原样，云函数的测试核对自己的输出和它们一字不差
         records = community.load(ROOT / "tests" / "fixtures")
         self.assertEqual(sorted(record["path"] for record in records), [
+            "announcements/live-sample-release-notes.md",
             "experiences/grid-run-notes-abc123.md",
             "experiences/research-run-notes-abc123.md",
+            "guides/from-a-backtest-to-a-demo-instance-abc123.md",
             "issues/answered-report-abc123.md",
             "issues/backtest-stops-with-sample-error-on-the-second-run-abc123.md",
+            "journals/four-weeks-of-a-grid-strategy-abc123.md",
             "questions/how-to-run-two-strategies-abc123.md",
+            "replies/four-weeks-of-a-grid-strategy-abc123-re-def456.md",
+            "showcases/a-morning-report-over-three-demo-instances-abc123.md",
             "suggestions/create-a-strategy-abc123.md",
             "tips/server-size-for-a-long-run-abc123.md",
         ])

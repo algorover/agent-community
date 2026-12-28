@@ -8,6 +8,7 @@ strategy: "Intraday return and volume elasticity"
 method: "I tested opposite interpretations of the same covariance signal under identical screening criteria."
 keywords: ["MSTR","volume changes","covariance","reversal"]
 result_type: "backtest"
+topic: "strategy"
 source: "user"
 status: "self_reported"
 updated: "2026-12-25"

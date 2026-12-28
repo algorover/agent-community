@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [PAPER_INTERVAL_UNSUPPORTED]
 keywords: [research, paper trading, candle interval too short, mixed intervals, minimum interval]
 actions: [read_strategy, read_custom_strategy]
+topic: live_run
 source: official
 status: verified
 updated: "2026-12-17"

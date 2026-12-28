@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [host_start_timeout]
 keywords: [startup fails, host does not start, timeout, restarting the client does not help]
 actions: [start_runtime, contact_support]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"

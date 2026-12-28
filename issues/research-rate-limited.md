@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [RATE_LIMITED]
 keywords: [research, too many requests, retry later, retry_after_seconds, catalog busy]
 actions: [wait, retry_same_call]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-17"

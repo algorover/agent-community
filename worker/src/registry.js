@@ -4,7 +4,10 @@ import spec from "../../schema/entries.json" with { type: "json" };
 const MAX_CANDIDATES = 30;
 // 登记表里比网站索引多出来的条目，过了这么久还不在索引里就删掉
 const STALE_SECONDS = 3600;
-const KINDS = { issue: "entries", experience: "experiences", tip: "tips", question: "questions", suggestion: "suggestions" };
+const KINDS = {
+  issue: "entries", experience: "experiences", tip: "tips", question: "questions", suggestion: "suggestions",
+  guide: "guides", showcase: "showcases", journal: "journals", announcement: "announcements",
+};
 
 // 和 tools/community.py 里「标题不能相同」的比较方式一致
 export function titleKey(title) {
@@ -81,7 +84,7 @@ export async function queuedById(db, id) {
 }
 
 export async function entryById(db, id) {
-  return db.prepare("SELECT id, kind, origin, install_id FROM entries WHERE id = ?1").bind(id).first();
+  return db.prepare("SELECT id, kind, title, origin, install_id FROM entries WHERE id = ?1").bind(id).first();
 }
 
 // 只删经中转来、安装编号一致的那一行
@@ -102,6 +105,25 @@ export async function second(db, id, installKey, now) {
 
 export async function secondCount(db, id) {
   return (await db.prepare("SELECT count(*) AS count FROM seconds WHERE id = ?1").bind(id).first()).count;
+}
+
+// 经云函数发布的条目记下作者安装编号的摘要：作者自己的回复据此标为 author。表里不存编号本身
+export async function recordOwner(db, id, installKey) {
+  await db.prepare("INSERT OR IGNORE INTO owners (id, install_key) VALUES (?1, ?2)").bind(id, installKey).run();
+}
+
+export async function ownerKey(db, id) {
+  return (await db.prepare("SELECT install_key FROM owners WHERE id = ?1").bind(id).first())?.install_key ?? null;
+}
+
+// 回复登记：哪条回复挂在哪条条目下。条目被撤回时一起删掉它的回复
+export async function recordReply(db, id, target, now) {
+  await db.prepare("INSERT OR IGNORE INTO replies (id, target, created_at) VALUES (?1, ?2, ?3)").bind(id, target, Math.floor(now.getTime() / 1000)).run();
+}
+
+export async function repliesTo(db, target) {
+  const { results } = await db.prepare("SELECT id FROM replies WHERE target = ?1 ORDER BY id").bind(target).all();
+  return results.map((row) => row.id);
 }
 
 // 每条条目的计数，多的在前
@@ -128,6 +150,8 @@ export async function reconcile(env, now) {
   );
   const seconds = Math.floor(now.getTime() / 1000);
   const published = JSON.stringify(rows);
+  // 回复的 to 是「文件夹/编号」，登记表里只记编号
+  const replies = JSON.stringify(index.replies.map((reply) => ({ id: reply.id, target: reply.to.split("/")[1] })));
   await env.DB.batch([
     env.DB
       .prepare(
@@ -147,5 +171,14 @@ export async function reconcile(env, now) {
       .bind(published, seconds),
     // 条目不在库里了，它的计数也不留
     env.DB.prepare("DELETE FROM seconds WHERE id NOT IN (SELECT id FROM entries)"),
+    // 还在内部队列里等团队的投稿，作者记录留着
+    env.DB.prepare("DELETE FROM owners WHERE id NOT IN (SELECT id FROM entries) AND id NOT IN (SELECT id FROM queue)"),
+    // 回复同样照索引对一次：补上直接在仓库里加的，删掉已经不在库里的
+    env.DB
+      .prepare("DELETE FROM replies WHERE created_at < ?2 AND id NOT IN (SELECT json_extract(value, '$.id') FROM json_each(?1))")
+      .bind(replies, seconds - STALE_SECONDS),
+    env.DB
+      .prepare("INSERT OR IGNORE INTO replies (id, target, created_at) SELECT json_extract(value, '$.id'), json_extract(value, '$.target'), ?2 FROM json_each(?1)")
+      .bind(replies, seconds),
   ]);
 }

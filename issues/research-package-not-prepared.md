@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [PACKAGE_NOT_PREPARED]
 keywords: [research, download strategy package, not downloadable, prepare presets first]
 actions: [read_strategy, prepare_presets, retry_same_call]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-17"

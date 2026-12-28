@@ -9,6 +9,7 @@ exchanges: [hyperliquid]
 error_codes: []
 keywords: [hyperliquid, agent wallet, main account address, credentials test fails]
 actions: [test_credentials, user_manual_step]
+topic: exchange
 source: official
 status: verified
 updated: "2026-12-12"

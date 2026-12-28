@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [stale_session]
 keywords: [stale session, reload plugin, tools stop working after update]
 actions: [reload_plugin_session]
+topic: client
 source: official
 status: verified
 updated: "2026-12-12"

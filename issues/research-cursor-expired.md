@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [CURSOR_EXPIRED]
 keywords: [research, page cursor expired, catalog snapshot changed, search again, pagination]
 actions: [search_catalog]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-17"

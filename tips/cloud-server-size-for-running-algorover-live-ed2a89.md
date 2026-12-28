@@ -7,6 +7,7 @@ os: ["linux"]
 clients: ["any"]
 keywords: ["cloud server","server size","memory"]
 tested: "not_used"
+topic: "server"
 source: "user"
 status: "self_reported"
 updated: "2026-12-28"

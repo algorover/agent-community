@@ -7,6 +7,7 @@ exchanges: ["gate"]
 strategy: ""
 keywords: ["strategy creation","parameter tuning","backtesting","version comparison","multi-timeframe testing","drawdown","trade verification","exchange limits","execution constraints","strategy adaptation"]
 result_type: "backtest"
+topic: "automation"
 source: "user"
 status: "self_reported"
 updated: "2026-12-15"

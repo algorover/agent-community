@@ -7,6 +7,7 @@ exchanges: ["binance"]
 strategy: "Turtle T4c H2 (ETH 1h)"
 keywords: ["parameter tuning","turtle breakout","ETH 1h","year-by-year check","custom strategy revision","warmup history","backtest card","OKX history limit","strategy submission","overfitting"]
 result_type: "backtest"
+topic: "strategy"
 source: "user"
 status: "self_reported"
 updated: "2026-12-15"

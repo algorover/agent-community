@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [DATA_UNAVAILABLE, DATA_VENUE_NOT_ENABLED]
 keywords: [research, venue not enabled, data source not enabled, runnable presets]
 actions: [read_strategy, prepare_backtest]
+topic: data
 source: official
 status: verified
 updated: "2026-12-17"

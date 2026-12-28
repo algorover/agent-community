@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [QUOTA_EXCEEDED]
 keywords: [research, too many backtests, queued backtests, running backtests, research usage]
 actions: [read_usage, wait, retry_same_call]
+topic: backtest
 source: official
 status: verified
 updated: "2026-12-17"

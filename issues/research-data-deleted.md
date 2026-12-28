@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [RESEARCH_DATA_DELETED]
 keywords: [research, data deleted, sign in again, old connection]
 actions: [reconnect_research]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-17"

@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [unclassified, diagnostic_id_not_written_to_log]
 keywords: [diagnosis, no known cause, gaps, error id has no log entry, strategy stopped]
 actions: [explain_failure, contact_support]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"

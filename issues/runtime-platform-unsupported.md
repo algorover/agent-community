@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [runtime_platform_unsupported]
 keywords: [startup fails, operating system not supported, cpu not supported, no runtime for this platform]
 actions: [update_plugin]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"

@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [node_version_unsupported]
 keywords: [install fails, startup fails, node too old, node_required]
 actions: [diagnose, user_manual_step]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"

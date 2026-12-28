@@ -112,6 +112,27 @@ Only maintainers write to this repository. Pull requests from outside are not ac
   published with `status: awaiting_official_answer`. The hourly job or a maintainer
   replaces the Answer section and sets `status: answered`; the Question stays as the
   user wrote it. An Answer follows the same body rules as a Fix: no commands.
+- Every entry carries one `topic` from `topics` in `schema/entries.json`; the site
+  groups entries by it. The intake function's review sets it for submissions. Set it
+  yourself on an entry you write or take from the internal queue.
+- One guide is one file in `guides/`, with the headings Goal, Steps and Check. A user's
+  guide is published unchanged with `source: user` and `status: self_reported`; one
+  the team writes has `source: official` and `status: verified`. Steps follow the same
+  body rules as a Fix: no commands.
+- One showcase is one file in `showcases/` (What it does, How it works, Lessons) and
+  one journal is one file in `journals/` (Setup, Plan). Both are a user's own account,
+  published unchanged.
+- One announcement is one file in `announcements/`, with the headings What changed and
+  What to do, a `category` (`release`, `known_issue`, `event` or `notice`) and a
+  `status` (`current` or `ended`). Only maintainers write these, straight into the
+  repository; there is no submission for them. Set `status: ended` when one no longer
+  applies instead of deleting it.
+- One reply is one file in `replies/`, named `<entry id>-re-<six characters>`, with the
+  single heading Reply and the fields `id`, `to` (the entry's path without `.md`), `by`
+  and `posted` (UTC, to the second). Users' replies arrive through the intake function
+  with `by: author` or `by: user`. To reply as the team, add the file yourself with
+  `by: team`. A reply cannot outlive its entry: delete an entry's replies in the same
+  commit that deletes the entry.
 - Counts of users who said they have the same problem, question or wish are kept by the
   intake function and served at `/counts.json`; they are not in this repository.
 - One shared experience is one file in `experiences/`, with the headings Setup, Path,

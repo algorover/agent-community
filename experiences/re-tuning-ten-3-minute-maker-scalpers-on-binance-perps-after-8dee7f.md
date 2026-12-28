@@ -7,6 +7,7 @@ exchanges: ["binance"]
 strategy: ""
 keywords: ["maker scalper","post-only","trading fees","turnover","parameter tuning","backtest windows"]
 result_type: "backtest"
+topic: "strategy"
 source: "user"
 status: "self_reported"
 updated: "2026-12-15"

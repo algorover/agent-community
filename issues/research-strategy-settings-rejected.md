@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [STRATEGY_SETTINGS_REJECTED]
 keywords: [research, settings rejected, strategy initialization, changed parameters, backtest did not start]
 actions: [read_backtest, read_settings, read_custom_strategy, prepare_backtest]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-17"

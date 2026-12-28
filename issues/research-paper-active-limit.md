@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [PAPER_ACTIVE_LIMIT]
 keywords: [research, paper trading, simulated session limit, too many paper sessions, stop paper session]
 actions: [list_paper_sessions, retry_same_call]
+topic: live_run
 source: official
 status: verified
 updated: "2026-12-17"

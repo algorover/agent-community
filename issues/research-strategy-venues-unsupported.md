@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [STRATEGY_VENUES_UNSUPPORTED]
 keywords: [research, cannot add to my strategies, not backtestable, unsupported venue]
 actions: [search_catalog]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-17"

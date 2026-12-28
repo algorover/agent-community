@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [BACKTEST_NOT_READY]
 keywords: [research, backtest result not ready, report download, backtest still running, failed backtest]
 actions: [read_backtest, wait]
+topic: backtest
 source: official
 status: verified
 updated: "2026-12-17"

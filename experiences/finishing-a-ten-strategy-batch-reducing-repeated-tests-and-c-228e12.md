@@ -7,6 +7,7 @@ exchanges: ["binance"]
 strategy: ""
 keywords: ["batch development","parallel backtesting","configuration validation","package consistency","executed orders","development workflow"]
 result_type: "backtest"
+topic: "automation"
 source: "user"
 status: "self_reported"
 updated: "2026-12-15"

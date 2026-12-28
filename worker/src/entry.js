@@ -3,7 +3,15 @@ import spec from "../../schema/entries.json" with { type: "json" };
 
 export const HEADINGS = spec.records.issues.headings;
 // 投稿的 kind 对应仓库里的文件夹
-export const FOLDERS = { issue: "issues", experience: "experiences", tip: "tips", question: "questions", suggestion: "suggestions" };
+export const FOLDERS = {
+  issue: "issues", experience: "experiences", tip: "tips", question: "questions", suggestion: "suggestions",
+  guide: "guides", showcase: "showcases", journal: "journals", announcement: "announcements",
+};
+export const REPLIES = "replies";
+export const GUIDE_HEADINGS = spec.records.guides.headings;
+export const SHOWCASE_HEADINGS = spec.records.showcases.headings;
+export const JOURNAL_HEADINGS = spec.records.journals.headings;
+export const REPLY_HEADINGS = spec.records.replies.headings;
 export const TIP_HEADINGS = spec.records.tips.headings;
 export const QUESTION_HEADINGS = spec.records.questions.headings;
 const NO_LIMITS = "None given.";
@@ -25,7 +33,7 @@ export function render(meta, headings, sections) {
 }
 
 // 用户上报的问题：原因和修复办法固定写「等待官方解答」
-export function compose(entry, id, day) {
+export function compose(entry, id, day, { topic } = {}) {
   const meta = {
     id,
     title: entry.title,
@@ -37,6 +45,7 @@ export function compose(entry, id, day) {
     error_codes: entry.error_codes,
     keywords: entry.keywords,
     actions: ["contact_support"],
+    ...(topic ? { topic } : {}),
     source: "user",
     status: "awaiting_official_answer",
     updated: day,
@@ -45,7 +54,7 @@ export function compose(entry, id, day) {
 }
 
 // 使用建议：用户自己对配置和使用的建议，标为自述。tested 写明作者自己有没有用过
-export function composeTip(entry, id, day) {
+export function composeTip(entry, id, day, { topic } = {}) {
   const meta = {
     id,
     title: entry.title,
@@ -55,6 +64,7 @@ export function composeTip(entry, id, day) {
     clients: entry.clients,
     keywords: entry.keywords,
     tested: entry.tested,
+    ...(topic ? { topic } : {}),
     source: "user",
     status: "self_reported",
     updated: day,
@@ -63,7 +73,7 @@ export function composeTip(entry, id, day) {
 }
 
 // 提问：怎么用 AlgoRover 做某件事。解答一节先写「等待解答」，解答后换掉
-export function composeQuestion(entry, id, day) {
+export function composeQuestion(entry, id, day, { topic } = {}) {
   const meta = {
     id,
     title: entry.title,
@@ -71,6 +81,7 @@ export function composeQuestion(entry, id, day) {
     versions: entry.versions,
     clients: entry.clients,
     keywords: entry.keywords,
+    ...(topic ? { topic } : {}),
     source: "user",
     status: "awaiting_official_answer",
     updated: day,
@@ -79,7 +90,7 @@ export function composeQuestion(entry, id, day) {
 }
 
 // 功能建议：用户想做什么、现在怎么凑合。status 从 open 开始，团队答复时改
-export function composeSuggestion(entry, id, day) {
+export function composeSuggestion(entry, id, day, { topic } = {}) {
   const meta = {
     id,
     title: entry.title,
@@ -87,6 +98,7 @@ export function composeSuggestion(entry, id, day) {
     versions: entry.versions,
     clients: entry.clients,
     keywords: entry.keywords,
+    ...(topic ? { topic } : {}),
     source: "user",
     status: "open",
     updated: day,
@@ -94,9 +106,71 @@ export function composeSuggestion(entry, id, day) {
   return render(meta, SUGGESTION_HEADINGS, [entry.need, entry.workaround ?? NO_WORKAROUND]);
 }
 
+// 教程：做成一件事的步骤。用户写的标为自述
+export function composeGuide(entry, id, day, { topic } = {}) {
+  const meta = {
+    id,
+    title: entry.title,
+    product: entry.product,
+    versions: entry.versions,
+    os: entry.os,
+    clients: entry.clients,
+    exchanges: entry.exchanges ?? [],
+    keywords: entry.keywords,
+    ...(topic ? { topic } : {}),
+    source: "user",
+    status: spec.records.guides.statuses.user,
+    updated: day,
+  };
+  return render(meta, GUIDE_HEADINGS, [entry.goal, entry.steps, entry.check]);
+}
+
+// 展示：用户搭了什么、怎么搭的、学到什么。只有文字，没有策略代码
+export function composeShowcase(entry, id, day, { topic } = {}) {
+  const meta = {
+    id,
+    title: entry.title,
+    product: entry.product,
+    versions: entry.versions,
+    clients: entry.clients,
+    exchanges: entry.exchanges ?? [],
+    keywords: entry.keywords,
+    ...(topic ? { topic } : {}),
+    source: "user",
+    status: "self_reported",
+    updated: day,
+  };
+  return render(meta, SHOWCASE_HEADINGS, [entry.what, entry.how, entry.lessons]);
+}
+
+// 运行记录：开头写跑什么、打算怎么判断。之后的每次更新是作者自己的回复
+export function composeJournal(entry, id, day, { topic } = {}) {
+  const meta = {
+    id,
+    title: entry.title,
+    product: entry.product,
+    versions: entry.versions,
+    exchanges: entry.exchanges ?? [],
+    strategy: entry.strategy ?? "",
+    keywords: entry.keywords,
+    ...(topic ? { topic } : {}),
+    result_type: entry.result_type,
+    source: "user",
+    status: "self_reported",
+    updated: day,
+  };
+  return render(meta, JOURNAL_HEADINGS, [entry.setup, entry.plan]);
+}
+
+// 回复：挂在一条已发布的条目下面。to 是那条条目的路径（不带 .md），by 写明是条目作者还是其他用户
+export function composeReply(text, id, to, by, now) {
+  const meta = { id, to, by, posted: `${now.toISOString().slice(0, 19)}Z` };
+  return render(meta, REPLY_HEADINGS, [text]);
+}
+
 // 用户经验标为用户自述。只有 Research 中转的稿件可带 strategy_ref 和 result_source。
 // 审核决定是否添加 audiences。没有的字段不写进条目。
-export function composeExperience(entry, id, day, { audiences = [] } = {}) {
+export function composeExperience(entry, id, day, { audiences = [], topic } = {}) {
   const meta = {
     id,
     title: entry.title,
@@ -110,6 +184,7 @@ export function composeExperience(entry, id, day, { audiences = [] } = {}) {
     result_type: entry.result_type,
     ...(entry.result_source ? { result_source: entry.result_source } : {}),
     ...(audiences.length ? { audiences } : {}),
+    ...(topic ? { topic } : {}),
     source: "user",
     status: spec.records.experiences.statuses.user,
     updated: day,
@@ -119,7 +194,7 @@ export function composeExperience(entry, id, day, { audiences = [] } = {}) {
 
 // 团队自动任务的策略介绍标为团队运行，正文先写中文三节，再写英文三节。
 export const TEAM_SECTIONS = ["logic_zh", "rules_zh", "results_zh", "logic", "rules", "results"];
-export function composeTeamNote(entry, id, day) {
+export function composeTeamNote(entry, id, day, { topic } = {}) {
   const meta = {
     id,
     title: entry.title,
@@ -130,6 +205,7 @@ export function composeTeamNote(entry, id, day) {
     strategy: entry.strategy,
     keywords: entry.keywords,
     result_type: entry.result_type,
+    ...(topic ? { topic } : {}),
     source: "team",
     status: spec.records.experiences.statuses.team,
     updated: day,

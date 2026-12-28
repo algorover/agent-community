@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [channel_unavailable, UND_ERR_CONNECT_TIMEOUT, ECONNRESET, ENOTFOUND, ECONNREFUSED, REDIRECT]
 keywords: [install fails, download fails, timeout, proxy, vpn, system_proxy]
 actions: [diagnose, user_manual_step, retry_same_call]
+topic: setup
 source: official
 status: verified
 updated: "2026-12-12"

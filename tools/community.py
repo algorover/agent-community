@@ -34,6 +34,8 @@ SKILL = "skills/agent-community"
 STANDALONE = "This copy was installed on its own."
 BUNDLED = "This copy is part of the AlgoRover plugin and is updated only with that plugin."
 CLOSED = "closed.json"
+REPLIES = "replies"
+TOPICS = "topics"
 SUMMARY_LENGTH = 300
 
 
@@ -129,6 +131,12 @@ def load(root):
         if title and title in seen:
             record["problems"].append(f"same title as {seen[title]}")
         seen.setdefault(title, record["path"])
+    # 回复挂在一条已发布的条目下面：条目不在了，回复也不能留
+    published = {record["path"][:-len(".md")] for record in records if not record["path"].startswith(f"{REPLIES}/")}
+    for record in records:
+        target = record["meta"].get("to")
+        if target and target not in published:
+            record["problems"].append(f"{target} is not a published entry")
     return records
 
 
@@ -138,7 +146,7 @@ def closed(root, records):
     problems = [f"item {'.'.join(str(p) for p in error.path) or '(whole list)'}: {error.message}" for error in Draft202012Validator(SPEC["closed"]["list"]).iter_errors(items)]
     if problems:
         return items, problems
-    published = {record["path"][:-len(".md")] for record in records}
+    published = {record["path"][:-len(".md")] for record in records if not record["path"].startswith(f"{REPLIES}/")}
     ids = [item["id"] for item in items]
     problems += [f"{name} is listed twice" for name in sorted(set(ids)) if ids.count(name) > 1]
     for item in items:
@@ -187,9 +195,16 @@ def page(title, description, address, content):
     )
 
 
-def entry_page(entry, record):
+def reply_entry(record, targets):
+    # 回复没有自己的页面：索引里给出原文地址，页面地址指到所回复条目页上的那一段
+    base, meta = SPEC["site"]["base_url"], record["meta"]
+    return {**meta, "summary": plain(record["body"])[:SUMMARY_LENGTH], "url": f"{base}{record['path']}", "page": f"{targets[meta['to'] + '.md']['page']}#{meta['id']}"}
+
+
+def entry_page(entry, record, replies):
     kind = record["path"].split("/")[0]
-    facts =[("中文标题", entry.get("title_zh", "")), ("Product", ", ".join(entry["product"])), ("Versions", entry["versions"]), ("Fixed in", entry.get("fixed_in", "")),
+    facts =[("中文标题", entry.get("title_zh", "")), ("Topic", SPEC[TOPICS].get(entry.get("topic"), {}).get("title", "")), ("Category", entry.get("category", "")),
+             ("Product", ", ".join(entry["product"])), ("Versions", entry["versions"]), ("Fixed in", entry.get("fixed_in", "")),
              ("Operating system", ", ".join(entry.get("os", []))), ("AI client", ", ".join(entry.get("clients", []))),
              ("Exchange", ", ".join(entry.get("exchanges", []))), ("Strategy", entry.get("strategy", "")),
              ("Strategy version", " ".join(entry.get("strategy_ref", {}).values())), ("Method", entry.get("method", "")),
@@ -205,18 +220,38 @@ def entry_page(entry, record):
     if entry.get("actions"):
         actions = "".join(f"<li><code>{html.escape(name)}</code>: {html.escape(SPEC['actions'][name]['meaning'])}</li>" for name in entry["actions"])
         content += f"<h2>Fix actions</h2>\n<ul>{actions}</ul>"
+    if replies:
+        content += f"\n<h2>Replies ({len(replies)})</h2>\n<p><strong>{html.escape(SPEC['records'][REPLIES]['notice'])}</strong></p>"
+        for reply in replies:
+            text = MARKDOWN.render(reply["sections"]["Reply"])
+            content += f"\n<section id=\"{html.escape(reply['meta']['id'])}\"><h3>{html.escape(reply['meta']['by'])} · {html.escape(reply['meta']['posted'])}</h3>\n{text}</section>"
     return page(f"{title} · {SPEC['site']['name']}", entry["summary"], entry["page"], content)
 
 
 # 问题和经验之外的条目种类：文件夹名，以及列表里每条后面跟的一项说明
-LISTED = {"tips": "tested", "questions": "status", "suggestions": "status"}
+LISTED = {"tips": "tested", "questions": "status", "suggestions": "status", "guides": "status", "showcases": "status",
+          "journals": "result_type", "announcements": "category"}
+
+
+def topic_page(topic, entries):
+    # 一个话题一页：这个话题下各类条目的列表
+    site, spec = SPEC["site"], SPEC[TOPICS][topic]
+    content = f"<h1>{html.escape(spec['title'])}</h1>\n<p>{html.escape(spec['meaning'])}</p>"
+    for kind in SPEC["records"]:
+        listed = [entry for path, entry in entries.items() if path.startswith(f"{kind}/") and entry.get("topic") == topic]
+        if listed:
+            links = "".join(f"<li><a href=\"{html.escape(entry['page'])}\">{html.escape(entry['title'])}</a></li>" for entry in listed)
+            content += f"\n<h2>{kind.capitalize()} ({len(listed)})</h2>\n<ul>{links}</ul>"
+    return page(f"{spec['title']} · {site['name']}", spec["meaning"], f"{site['base_url']}{TOPICS}/{topic}.html", content)
 
 
 def llms_text(issues, experiences, others):
     site = SPEC["site"]
     lines = [f"# {site['name']}", "", f"> {site['summary']} {site['notice']}", "", "## Index", "",
              f"- [index.json]({site['base_url']}index.json): every entry with its error codes, product, versions, operating system, AI client, exchange and fix actions. Match on error_codes first, then on keywords.",
-             "", "## Issues", ""]
+             "", "## Topics", "", "Each entry may carry one topic."]
+    lines += [f"- {topic}: {spec['title']}. {spec['meaning']}" for topic, spec in SPEC[TOPICS].items()]
+    lines += ["", "## Issues", ""]
     lines += [f"- [{entry['title']}]({entry['url']}): {', '.join(entry['error_codes']) or ', '.join(entry['keywords'])}" for entry in issues]
     lines += ["", "## Experiences", "", SPEC["records"]["experiences"]["notice"], ""]
     listed = lambda source: [f"- [{entry['title']}]({entry['url']}): {entry.get('method') or ', '.join(entry['keywords'])}"
@@ -231,8 +266,8 @@ def llms_text(issues, experiences, others):
     return "\n".join(lines) + "\n"
 
 
-def home_page(issues, experiences, others):
-    # 首页：条目数和各类条目的列表
+def home_page(issues, experiences, others, by_topic):
+    # 首页：话题、条目数和各类条目的列表
     site = SPEC["site"]
 
     def listing(entries):
@@ -240,6 +275,8 @@ def home_page(issues, experiences, others):
 
     content = f"<h1>{html.escape(site['name'])}</h1>\n"
     content += f"<p>{html.escape(site['summary'])}</p>\n<p>Agents: read <a href=\"index.json\">index.json</a> or <a href=\"llms.txt\">llms.txt</a>.</p>\n"
+    topics = "".join(f"<li><a href=\"{TOPICS}/{topic}.html\">{html.escape(spec['title'])}</a> ({by_topic[topic]}): {html.escape(spec['meaning'])}</li>" for topic, spec in SPEC[TOPICS].items())
+    content += f"<h2>Topics</h2>\n<ul>{topics}</ul>\n"
     content += f"<h2>Issues ({len(issues)})</h2>\n<ul>{listing(issues)}</ul>\n"
     content += f"<h2>Experiences ({len(experiences)})</h2>\n<ul>{listing(experiences)}</ul>"
     for kind, entries in others.items():
@@ -254,7 +291,10 @@ def build(root):
     site, out = SPEC["site"], root / SITE
     if out.exists():
         shutil.rmtree(out)
-    entries = {record["path"]: index_entry(record) for record in records}
+    posts = sorted((record for record in records if record["path"].startswith(f"{REPLIES}/")), key=lambda record: (record["meta"]["posted"], record["path"]))
+    records = [record for record in records if not record["path"].startswith(f"{REPLIES}/")]
+    replies_to = {record["path"]: [post for post in posts if post["meta"]["to"] + ".md" == record["path"]] for record in records}
+    entries = {record["path"]: {**index_entry(record), "replies": len(replies_to[record["path"]])} for record in records}
 
     def write(relative, text):
         target = out / relative
@@ -263,7 +303,12 @@ def build(root):
 
     for record in records:
         write(record["path"], (root / record["path"]).read_text(encoding="utf-8"))
-        write(record["path"][:-len(".md")] + ".html", entry_page(entries[record["path"]], record))
+        write(record["path"][:-len(".md")] + ".html", entry_page(entries[record["path"]], record, replies_to[record["path"]]))
+    for post in posts:
+        write(post["path"], (root / post["path"]).read_text(encoding="utf-8"))
+    by_topic = {topic: sum(entry.get("topic") == topic for entry in entries.values()) for topic in SPEC[TOPICS]}
+    for topic in SPEC[TOPICS]:
+        write(f"{TOPICS}/{topic}.html", topic_page(topic, entries))
     issues = [entry for path, entry in entries.items() if path.startswith("issues/")]
     experiences = [entry for path, entry in entries.items() if path.startswith("experiences/")]
     others = {kind: [entry for path, entry in entries.items() if path.startswith(f"{kind}/")] for kind in LISTED}
@@ -273,21 +318,27 @@ def build(root):
         "issues_from_users": sum(entry["source"] == "user" for entry in issues),
         "experiences": len(experiences),
         **{kind: len(listed) for kind, listed in others.items()},
+        REPLIES: len(posts),
+        "by_topic": by_topic,
     }
     # submit_url 为空表示还没开放投稿；云函数部署后把地址填进 schema/entries.json
     handled = [{**item, **({"page": entries[item["entry"] + ".md"]["page"]} if "entry" in item else {})} for item in closed(root, records)[0]]
     write(CLOSED, json.dumps({"notice": SPEC["closed"]["notice"], "outcomes": SPEC["closed"]["outcomes"], "closed": handled}, ensure_ascii=False, indent=2) + "\n")
     index = {"name": site["name"], "notice": site["notice"], "submit_url": site["submit_url"], "closed_url": site["base_url"] + CLOSED,
-             "counts_url": site["counts_url"], "counts": counts, "actions": SPEC["actions"],
+             "counts_url": site["counts_url"], "counts": counts, "actions": SPEC["actions"], TOPICS: SPEC[TOPICS],
              "entries": issues, "experiences_notice": SPEC["records"]["experiences"]["notice"],
              "team_experiences_notice": SPEC["records"]["experiences"]["team_notice"], "experiences": experiences,
-             "tips_notice": SPEC["records"]["tips"]["notice"], "tips": others["tips"],
-             "questions_notice": SPEC["records"]["questions"]["notice"], "questions": others["questions"],
-             "suggestions_notice": SPEC["records"]["suggestions"]["notice"],
-             "suggestion_statuses": SPEC["records"]["suggestions"]["status_meanings"], "suggestions": others["suggestions"]}
+             "suggestion_statuses": SPEC["records"]["suggestions"]["status_meanings"],
+             "announcement_categories": SPEC["records"]["announcements"]["categories"]}
+    for kind, listed in others.items():
+        index[f"{kind}_notice"] = SPEC["records"][kind]["notice"]
+        index[kind] = listed
+    index["replies_notice"] = SPEC["records"][REPLIES]["notice"]
+    index["reply_by"] = SPEC["records"][REPLIES]["by"]
+    index[REPLIES] = [reply_entry(post, entries) for post in posts]
     write("index.json", json.dumps(index, ensure_ascii=False, indent=2) + "\n")
     write("llms.txt", llms_text(issues, experiences, others))
-    write("index.html", home_page(issues, experiences, others))
+    write("index.html", home_page(issues, experiences, others, by_topic))
     addresses = [site["base_url"]] + [entry["page"] for entry in entries.values()]
     sitemap = "".join(f"<url><loc>{html.escape(address)}</loc></url>" for address in addresses)
     (out / "sitemap.xml").write_text(f"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">{sitemap}</urlset>\n", encoding="utf-8")

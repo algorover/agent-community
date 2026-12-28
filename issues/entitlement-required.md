@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [entitlement_required]
 keywords: [redeem code, invite-only strategy, pro trader, install refused, backtest refused]
 actions: [user_manual_step]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-12"

@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [STRATEGY_VERSION_UNAVAILABLE]
 keywords: [research, strategy version unavailable, version withdrawn from catalog, choose published version]
 actions: [search_catalog, read_strategy]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-17"

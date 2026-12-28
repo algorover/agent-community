@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [entitlement_expired]
 keywords: [access expired, redeem code expired, invite-only strategy, resume refused]
 actions: [user_manual_step]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-12"

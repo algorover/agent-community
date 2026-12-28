@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [TASK_TIMEOUT]
 keywords: [research, backtest timed out, market data preparation too slow, execution deadline]
 actions: [read_backtest, contact_support]
+topic: backtest
 source: official
 status: verified
 updated: "2026-12-17"

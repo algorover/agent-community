@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [MARKET_SYMBOL_INVALID]
 keywords: [research, symbol not found, delisted symbol, custom strategy market, no market data]
 actions: [read_custom_strategy, prepare_backtest]
+topic: data
 source: official
 status: verified
 updated: "2026-12-17"

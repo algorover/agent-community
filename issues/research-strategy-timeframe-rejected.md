@@ -8,6 +8,7 @@ clients: [any]
 error_codes: [STRATEGY_TIMEFRAME_REJECTED]
 keywords: [research, custom strategy, candle timeframe, timeframe changed, backtest did not start]
 actions: [read_custom_strategy, prepare_backtest]
+topic: strategy
 source: official
 status: verified
 updated: "2026-12-17"
