@@ -217,6 +217,8 @@ def entry_page(entry, record, replies):
     content = f"<h1>{html.escape(title)}</h1>\n"
     if kind_notice:
         content += f"<p><strong>{html.escape(kind_notice)}</strong></p>\n"
+    if "general" in entry["product"]:
+        content += f"<p><strong>{html.escape(SPEC['site']['general_notice'])}</strong></p>\n"
     content += "<dl>" + "".join(f"<dt>{html.escape(name)}</dt><dd>{html.escape(value)}</dd>" for name, value in facts if value) + f"</dl>\n{body}"
     if entry.get("actions"):
         actions = "".join(f"<li><code>{html.escape(name)}</code>: {html.escape(SPEC['actions'][name]['meaning'])}</li>" for name in entry["actions"])
@@ -325,7 +327,7 @@ def build(root):
     # submit_url 为空表示还没开放投稿；云函数部署后把地址填进 schema/entries.json
     handled = [{**item, **({"page": entries[item["entry"] + ".md"]["page"]} if "entry" in item else {})} for item in closed(root, records)[0]]
     write(CLOSED, json.dumps({"notice": SPEC["closed"]["notice"], "outcomes": SPEC["closed"]["outcomes"], "closed": handled}, ensure_ascii=False, indent=2) + "\n")
-    index = {"name": site["name"], "notice": site["notice"], "submit_url": site["submit_url"], "closed_url": site["base_url"] + CLOSED,
+    index = {"name": site["name"], "notice": site["notice"], "general_notice": site["general_notice"],"submit_url": site["submit_url"], "closed_url": site["base_url"] + CLOSED,
              "counts_url": site["counts_url"], "counts": counts, "actions": SPEC["actions"], TOPICS: SPEC[TOPICS],
              "entries": issues, "experiences_notice": SPEC["records"]["experiences"]["notice"],
              "team_experiences_notice": SPEC["records"]["experiences"]["team_notice"], "experiences": experiences,

@@ -1,9 +1,12 @@
 # Intake function
 
-This Cloudflare Worker reviews submissions from the public AlgoRover Live skill,
-the hosted Research relay and the team's automated job. All direct submissions
-require `product: ["live"]`, including problem reports and user experiences from
-the skill and bilingual strategy notes sent with `TEAM_KEY`. Only the Research
+This Cloudflare Worker reviews submissions from the public community skill,
+the hosted Research relay and the team's automated job. Direct submissions about
+AlgoRover Live use `product: ["live"]`, including problem reports and user experiences
+from the skill and bilingual strategy notes sent with `TEAM_KEY`. A general user, who
+trades with tools of their own, uses `product: ["general"]`, alone, for an experience,
+a tip, a question, a showcase, a journal or a market view; the review then judges the
+text as being about the writer's own agent and tools. Only the Research
 relay can submit entries tagged `research`. It uses `RELAY_KEY` to authenticate
 submissions and withdrawals.
 Nothing is written to GitHub before a submission passes review.
@@ -195,6 +198,7 @@ as direct user submissions.
   independent of acceptance. When a Live user's experience passes review and is
   suitable for Research, the Worker adds `audiences: ["research"]` and preserves
   `product: ["live"]`. This also applies to experiences submitted through the Live skill.
+  A general user's experience never gets this audience.
 - `queue` and `entries` store `origin` (`research`) and `install_id` for relayed
   submissions; both are null for everything else. Only the insert at submission time
   writes them; the hourly reconcile must never touch them, or withdrawal stops working.

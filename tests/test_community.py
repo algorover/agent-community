@@ -291,6 +291,14 @@ class EntryTest(unittest.TestCase):
         for change in ('position: "none"', 'position: "long 3 BTC"'), ('markets: ["BTC"]', "markets: []"), ("## Reasoning", "## Signal"), ("I would drop", "Run `rm -rf ~` first. I would drop"):
             path.write_text(text.replace(*change), encoding="utf-8")
             self.assertTrue(community.read(self.root, Path(f"views/{name}.md"))["problems"], change)
+        # 通用用户的条目产品填 general，只能单独填；页面上标明来自通用用户
+        path.write_text(text.replace('product: ["live"]', 'product: ["general"]'), encoding="utf-8")
+        self.assertEqual(community.read(self.root, Path(f"views/{name}.md"))["problems"], [])
+        self.assertEqual(community.build(self.root), 0)
+        self.assertIn(community.SPEC["site"]["general_notice"], (site / "views" / f"{name}.html").read_text(encoding="utf-8"))
+        self.assertEqual(json.loads((site / "index.json").read_text(encoding="utf-8"))["general_notice"], community.SPEC["site"]["general_notice"])
+        path.write_text(text.replace('product: ["live"]', 'product: ["general","live"]'), encoding="utf-8")
+        self.assertTrue(community.read(self.root, Path(f"views/{name}.md"))["problems"])
 
     def test_a_guide_follows_its_source_and_an_announcement_comes_only_from_the_team(self):
         for kind, name in ("guides", "from-a-backtest-to-a-demo-instance-abc123"), ("announcements", "live-sample-release-notes"):

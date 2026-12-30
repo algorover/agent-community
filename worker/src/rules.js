@@ -79,6 +79,9 @@ export function secretProblems(texts) {
 
 // 投稿的字段沿用条目字段的定义，只取用户能填的那几项
 const fields = spec.records.issues.frontmatter.properties;
+// 问题上报、功能建议、教程和团队的策略介绍只收讲 AlgoRover 的，产品不能填 general
+const ALGOROVER_PRODUCT = { type: "array", minItems: 1, uniqueItems: true, items: { enum: ["live", "research"] } };
+const GENERAL_HINT = "entry.product [\"general\"] is accepted for an experience, a tip, a question, a showcase, a journal and a market view, and stands alone. A problem report, a feature suggestion and a guide are about AlgoRover";
 const SUBMISSION = {
   type: "object",
   additionalProperties: false,
@@ -99,7 +102,7 @@ const SUBMISSION = {
       required: ["title", "product", "versions", "os", "clients", "error_codes", "keywords", "symptom"],
       properties: {
         title: fields.title,
-        product: fields.product,
+        product: ALGOROVER_PRODUCT,
         versions: fields.versions,
         os: fields.os,
         clients: fields.clients,
@@ -227,7 +230,7 @@ const SUGGESTION = {
       required: ["title", "product", "versions", "clients", "keywords", "need"],
       properties: {
         title: fields.title,
-        product: fields.product,
+        product: ALGOROVER_PRODUCT,
         versions: fields.versions,
         clients: fields.clients,
         keywords: { ...fields.keywords, maxItems: 10 },
@@ -252,7 +255,7 @@ const submissionOf = (kind, required, properties) => ({
 // 教程：做成一件事的步骤，以及怎么确认做成了
 const GUIDE = submissionOf("guide", ["title", "product", "versions", "os", "clients", "keywords", "goal", "steps", "check"], {
   title: fields.title,
-  product: fields.product,
+  product: ALGOROVER_PRODUCT,
   versions: fields.versions,
   os: fields.os,
   clients: fields.clients,
@@ -344,7 +347,7 @@ const TEAM_NOTE = {
       properties: {
         title: shared.title,
         title_zh: shared.title_zh,
-        product: shared.product,
+        product: ALGOROVER_PRODUCT,
         versions: shared.versions,
         exchanges: shared.exchanges,
         strategy: shared.strategy,
@@ -400,6 +403,8 @@ export function submissionProblems(submission, { relayed = false } = {}) {
   if (userExperience && EXPERIENCE_PROCESS.some((field) => !Object.hasOwn(entry, field))) hints.push(PROCESS_HINT);
   if (kind === "experience" && !relayed && RELAY_FIELDS.some((field) => Object.hasOwn(entry, field))) hints.push(RELAY_HINT);
   if (Object.hasOwn(entry, "audiences")) hints.push(AUDIENCES_HINT);
+  const closed = team || ["issue", "suggestion", "guide"].includes(kind);
+  if (Array.isArray(entry.product) && entry.product.includes("general") && (closed || entry.product.length > 1)) hints.push(GENERAL_HINT);
   return [...hints, ...problems];
 }
 

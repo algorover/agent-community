@@ -98,6 +98,15 @@ ${text}</entry>`;
 
 // 经验分享过审后直接公开时发的短消息：只告诉群里有人分享了什么，不需要谁处理
 export function publishedMessage({ kind = "experience", id, entry, summary, page, source = "user", by }) {
+  // 通用用户（产品填 general）的提问，团队不答，只告诉群里有这么一条
+  if (kind === "question" && entry.product.includes("general")) {
+    return `【agent社区】有通用用户提了一个问题，已公开，由其他用户在回复里答，团队不用答
+
+${summary}
+
+标题：${entry.title}
+${page}`;
+  }
   // 功能建议和提问公开之后还等团队答复，消息后面带上给维护人员本机 AI 的步骤
   if (kind === "suggestion" || kind === "question") {
     const question = kind === "question";
