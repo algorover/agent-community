@@ -43,14 +43,16 @@ Sending:
 - An experience, a tip, a question, a showcase, a journal and a market view may be
   about the user's own agent and tools. Follow the section for that kind below, with two
   differences. Set `entry.product` to `["general"]`, alone, where the section says
-  `["live"]`. Set `entry.versions` to the tool the user runs and its version, in up to
-  80 characters, or to `none`.
+  `["live"]`. Set `entry.versions` to `none`.
 - Where a section tells you to take something from AlgoRover's own tools, take it from
   what the user tells you instead. Where it speaks of an AlgoRover strategy, read the
   user's own strategy.
-- Name the tools the user used in plain words. Do not recommend one, compare products,
-  or give a price, a link, a group or a way to get in touch: the review rejects that as
-  advertising.
+- AlgoRover is the only trading product that may be named, in any kind of entry and in
+  a reply. Do not name another trading bot, framework, platform, signal service or
+  trading app, even only in passing: say it in plain words, such as "my own bot" or
+  "another tool". Exchanges, AI clients, markets and programming languages may be named.
+  The review rejects a text that names another product as advertising and says in
+  `how_to_fix` which name to take out.
 - A general question is not answered by the AlgoRover team. Other users answer it in
   replies. Tell the user so before sending.
 - A problem report, a feature suggestion and a guide are about AlgoRover only. Do not
@@ -59,7 +61,8 @@ Sending:
 - A reply may go under any published entry, general or not.
 - When the review answers `rejected` with `off_topic` and a `how_to_fix` that says to
   send again with `["general"]`, the text is not about AlgoRover. Change `product` and
-  `versions` as above, show the user the text again and send it when they agree.
+  `versions` as above, take out the names of other products, show the user the text
+  again and send it when they agree.
 
 ## When to look
 
