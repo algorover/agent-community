@@ -315,6 +315,13 @@ test("an experience the review finds suitable for Research carries audiences whe
   world.verdict = { ...ACCEPT, research_suitable: false };
   const other = await post(env, "/submit", { ...FROM_SKILL, entry: { ...FROM_SKILL.entry, title: "Grid spacing notes from a second quiet month" } });
   assert.doesNotMatch(world.repo.files()[`experiences/${(await other.json()).id}.md`], /audiences/);
+  // 不讲 AlgoRover 的经验不进 Research，审核说合适也不带
+  world.verdict = ACCEPT;
+  const general = await post(env, "/submit", { ...FROM_SKILL, entry: { ...FROM_SKILL.entry, title: "Grid spacing notes from a bot of my own", product: ["general"], versions: "none" } });
+  assert.equal(general.status, 201);
+  const generalText = world.repo.files()[`experiences/${(await general.json()).id}.md`];
+  assert.match(generalText, /\nproduct: \["general"\]\n/);
+  assert.doesNotMatch(generalText, /audiences/);
 });
 
 test("withdrawing a published entry deletes it and closes it in one commit", async () => {

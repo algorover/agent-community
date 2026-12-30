@@ -192,7 +192,7 @@ async function submit(request, env, ctx, relayed) {
   if (dryRun) return answer(200, { status: "dry_run", id, topic: verdict.topic, note: "Passed every check. Nothing was stored or published." });
 
   // 只有用户经验能由审核补充 Research 展示范围，团队文章保留双语格式和来源。
-  const addAudience = !team && kind === "experience" && verdict.research_suitable && !entry.product.includes("research");
+  const addAudience = !team && kind === "experience" && verdict.research_suitable && entry.product.includes("live") && !entry.product.includes("research");
   const final = composeIt(entry, id, day, { topic: verdict.topic, ...(addAudience ? { audiences: ["research"] } : {}) }).text;
   const installKey = await sha256(installId);
 

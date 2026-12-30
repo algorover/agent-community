@@ -73,8 +73,10 @@ export function composeTip(entry, id, day, { topic } = {}) {
   return render(meta, TIP_HEADINGS, [entry.advice, entry.basis, entry.limits ?? NO_LIMITS]);
 }
 
-// 提问：怎么用 AlgoRover 做某件事。解答一节先写「等待解答」，解答后换掉
+// 提问：怎么用 AlgoRover 做某件事。解答一节先写「等待解答」，解答后换掉。
+// 通用用户（产品填 general）的提问团队不答，状态是 open，由其他用户在回复里答
 export function composeQuestion(entry, id, day, { topic } = {}) {
+  const general = entry.product.includes("general");
   const meta = {
     id,
     title: entry.title,
@@ -84,10 +86,11 @@ export function composeQuestion(entry, id, day, { topic } = {}) {
     keywords: entry.keywords,
     ...(topic ? { topic } : {}),
     source: "user",
-    status: "awaiting_official_answer",
+    status: general ? "open" : "awaiting_official_answer",
     updated: day,
   };
-  return render(meta, QUESTION_HEADINGS, [entry.question, spec.records.questions.pending_answer]);
+  const answer = general ? spec.records.questions.open_answer : spec.records.questions.pending_answer;
+  return render(meta, QUESTION_HEADINGS, [entry.question, answer]);
 }
 
 // 功能建议：用户想做什么、现在怎么凑合。status 从 open 开始，团队答复时改

@@ -742,3 +742,24 @@ test("audiences chosen by the review go into the composed experience, other fiel
   assert.equal(shown, plain.replace('result_type: "backtest"\n', 'result_type: "backtest"\naudiences: ["research"]\n'));
   assert.equal(composeExperience(EXPERIENCE.entry, "grid-run-notes-abc123", "2026-12-12", { audiences: [] }).text, plain);
 });
+
+const general = (sample) => ({ ...sample, entry: { ...sample.entry, product: ["general"], versions: "none" } });
+
+test("an entry that is not about AlgoRover is marked general, alone, and only for the kinds that accept it", () => {
+  // GUIDE 和 VIEW 这两个样例只有 entry，这里补上外层
+  const whole = (kind, entry) => ({ kind, install_id: SAMPLE.install_id, consent: SAMPLE.consent, entry });
+  for (const sample of [EXPERIENCE, TIP, QUESTION, whole("view", VIEW)]) assert.deepEqual(submissionProblems(general(sample)), []);
+  for (const sample of [SAMPLE, SUGGESTION, whole("guide", GUIDE)]) assert.match(submissionProblems(general(sample))[0], /is accepted for an experience/);
+  assert.notDeepEqual(submissionProblems({ ...TIP, entry: { ...TIP.entry, product: ["general", "live"] } }), []);
+});
+
+test("a general question is open to replies and does not wait for the team", () => {
+  const entry = general(QUESTION).entry;
+  const question = composeQuestion(entry, "how-do-others-size-positions-abc123", "2026-12-30", { topic: "risk" });
+  assert.deepEqual(bodyProblems(question.body, QUESTION_HEADINGS), []);
+  assert.match(question.text, /status: "open"\n/);
+  assert.match(question.text, /does not answer it/);
+  const message = publishedMessage({ kind: "question", id: "how-do-others-size-positions-abc123", entry, summary: "摘要", page: "https://example.test/page" });
+  assert.match(message, /团队不用答/);
+  assert.doesNotMatch(message, /贴给你本机的 AI/);
+});
