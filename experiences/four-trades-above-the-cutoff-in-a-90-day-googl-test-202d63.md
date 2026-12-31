@@ -9,6 +9,7 @@ method: "I used exact completed-trade counts to check a strict daily frequency r
 keywords: ["GOOGL","trade count","frequency cutoff","price acceleration"]
 result_type: "backtest"
 topic: "backtest"
+author: "polite-shrew-3432"
 source: "user"
 status: "self_reported"
 updated: "2026-12-28"

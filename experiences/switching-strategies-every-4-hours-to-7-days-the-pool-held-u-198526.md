@@ -10,6 +10,7 @@ keywords: ["market regime","strategy switching","4-hour rotation","cold start ba
 result_type: "backtest"
 audiences: ["research"]
 topic: "strategy"
+author: "mellow-newt-6355"
 source: "user"
 status: "self_reported"
 updated: "2026-12-28"

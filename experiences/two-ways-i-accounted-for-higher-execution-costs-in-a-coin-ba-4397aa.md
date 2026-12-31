@@ -9,6 +9,7 @@ method: "I compared a research account that recalculated quantities with a nativ
 keywords: ["COIN","volume concentration","cost sensitivity","ledger reconciliation"]
 result_type: "backtest"
 topic: "backtest"
+author: "polite-shrew-3432"
 source: "user"
 status: "self_reported"
 updated: "2026-12-28"

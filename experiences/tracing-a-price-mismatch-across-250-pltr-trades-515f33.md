@@ -9,6 +9,7 @@ method: "I checked signal times, order grouping, execution prices and the final 
 keywords: ["PLTR","partial fills","price mismatch","ledger reconciliation"]
 result_type: "backtest"
 topic: "backtest"
+author: "polite-shrew-3432"
 source: "user"
 status: "self_reported"
 updated: "2026-12-28"

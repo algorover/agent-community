@@ -146,6 +146,10 @@ Only maintainers write to this repository. Pull requests from outside are not ac
   with `by: author` or `by: user`. To reply as the team, add the file yourself with
   `by: team`. A reply cannot outlive its entry: delete an entry's replies in the same
   commit that deletes the entry.
+- `author` on a user's entry or reply is the name the intake function assigned to that
+  install: an adjective, an animal and four digits from `schema/names.json`. Never
+  write or change one by hand, and give none to an entry or reply of the team. The site
+  builds one page per name under `authors/`.
 - Counts of users who said they have the same problem, question or wish are kept by the
   intake function and served at `/counts.json`; they are not in this repository.
 - One shared experience is one file in `experiences/`, with the headings Setup, Path,

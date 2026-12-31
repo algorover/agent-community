@@ -35,6 +35,12 @@ CREATE TABLE IF NOT EXISTS owners (
   install_key TEXT NOT NULL
 );
 
+-- 作者名：每个安装一个随机分配的固定名字，显示在它发的条目和回复上。install_key 是安装编号的 SHA-256，不存编号本身
+CREATE TABLE IF NOT EXISTS names (
+  install_key TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE
+);
+
 -- 回复登记：回复的编号和它所回复条目的编号。每小时照网站索引对一次
 CREATE TABLE IF NOT EXISTS replies (
   id TEXT PRIMARY KEY,

@@ -310,7 +310,7 @@ test("an experience the review finds suitable for Research carries audiences whe
   const answer = await post(env, "/submit", FROM_SKILL);
   assert.equal(answer.status, 201);
   const { id } = await answer.json();
-  assert.match(world.repo.files()[`experiences/${id}.md`], /\nresult_type: "backtest"\naudiences: \["research"\]\ntopic: "backtest"\nsource: "user"\n/);
+  assert.match(world.repo.files()[`experiences/${id}.md`], /\nresult_type: "backtest"\naudiences: \["research"\]\ntopic: "backtest"\nauthor: "[a-z]+-[a-z]+-\d{4}"\nsource: "user"\n/);
   assert.deepEqual({ ...row(env, "entries", id) }, { origin: null, install_id: null });
   world.verdict = { ...ACCEPT, research_suitable: false };
   const other = await post(env, "/submit", { ...FROM_SKILL, entry: { ...FROM_SKILL.entry, title: "Grid spacing notes from a second quiet month" } });
@@ -527,7 +527,7 @@ test("a tip is published as the writer's own advice, with whether they used it",
   assert.deepEqual(world.repo.log, [`tip: ${id}`]);
   const text = world.repo.files()[`tips/${id}.md`];
   // 话题是审核定的，写在 source 前面
-  assert.match(text, /\ntested: "not_used"\ntopic: "server"\nsource: "user"\nstatus: "self_reported"\n/);
+  assert.match(text, /\ntested: "not_used"\ntopic: "server"\nauthor: "[a-z]+-[a-z]+-\d{4}"\nsource: "user"\nstatus: "self_reported"\n/);
   assert.match(text, /## Limits\n\nNone given\.\n$/);
   assert.equal(env.DB.db.prepare("SELECT kind FROM entries WHERE id = ?").get(id).kind, "tip");
   const queued = await post(environment(), "/submit", TIP);
@@ -687,7 +687,10 @@ test("a guide, a showcase and a journal are published in their own folders with 
 
 test("a reply is added under a published entry, and the writer's own reply is marked author", async () => {
   const env = environment(NEW_KINDS);
-  const { id } = await (await post(env, "/submit", JOURNAL)).json();
+  const { id, author } = await (await post(env, "/submit", JOURNAL)).json();
+  // 作者名是随机分配的：形容词、动物和四位数字，写在条目的文件头里
+  assert.match(author, /^[a-z]+-[a-z]+-[0-9]{4}$/);
+  assert.ok(world.repo.files()[`journals/${id}.md`].includes(`\nauthor: "${author}"\n`));
   const replyOf = (install, text, extra = {}) => post(env, "/submit", { kind: "reply", install_id: install, consent: { agreed: true }, id, text, ...extra });
   const update = "Week one: eleven trades, close to the nine the backtest of the same week made. Nothing was changed.";
   const dry = await (await replyOf("skill-install-0001", update, { dry_run: true })).json();
@@ -695,16 +698,23 @@ test("a reply is added under a published entry, and the writer's own reply is ma
   const first = await replyOf("skill-install-0001", update);
   assert.equal(first.status, 201);
   const mine = await first.json();
-  assert.deepEqual([mine.status, mine.by, mine.page], ["published", "author", `${SITE}journals/${id}.html#${mine.id}`]);
+  // 同一个安装的条目和回复是同一个名字
+  assert.deepEqual([mine.status, mine.by, mine.author, mine.page], ["published", "author", author, `${SITE}journals/${id}.html#${mine.id}`]);
   const text = world.repo.files()[`replies/${mine.id}.md`];
-  assert.match(text, new RegExp(`^---\\nid: "${mine.id}"\\nto: "journals/${id}"\\nby: "author"\\nposted: "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"\\n---\\n\\n## Reply\\n\\nWeek one`));
+  assert.match(text, new RegExp(`^---\\nid: "${mine.id}"\\nto: "journals/${id}"\\nby: "author"\\nauthor: "${author}"\\nposted: "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"\\n---\\n\\n## Reply\\n\\nWeek one`));
   const other = await (await replyOf("other-install-0002", "I ran the same strategy in the same weeks and counted thirteen trades on a second market.")).json();
   assert.equal(other.by, "user");
+  // 另一个安装是另一个名字，之后一直用它
+  assert.match(other.author, /^[a-z]+-[a-z]+-[0-9]{4}$/);
+  assert.notEqual(other.author, author);
+  const again = await (await replyOf("other-install-0002", "A week later the count on the second market was fourteen trades, one more than before.")).json();
+  assert.equal(again.author, other.author);
+  assert.deepEqual(env.DB.db.prepare("SELECT name FROM names ORDER BY name").all().map((row) => row.name), [author, other.author].sort());
   // 同一段回复重发：不再审核，不再提交
   const reviews = world.reviews;
   assert.equal((await (await replyOf("skill-install-0001", update)).json()).id, mine.id);
   assert.equal(world.reviews, reviews);
-  assert.deepEqual(world.repo.log.slice(1), [`reply: ${mine.id}`, `reply: ${other.id}`]);
+  assert.deepEqual(world.repo.log.slice(1), [`reply: ${mine.id}`, `reply: ${other.id}`, `reply: ${again.id}`]);
   // 不存在的条目、带命令的回复、审核拒绝的回复都不发布
   const nowhere = await post(env, "/submit", { kind: "reply", install_id: "other-install-0002", consent: { agreed: true }, id: "no-such-entry-abc123", text: update });
   assert.equal(nowhere.status, 404);
@@ -712,7 +722,7 @@ test("a reply is added under a published entry, and the writer's own reply is ma
   world.verdict = { ...ACCEPT, verdict: "reject", categories: ["advertising"], reason: "It promotes a group." };
   const refused = await replyOf("other-install-0002", "Join the group I run for signals on this strategy, the link is in my profile.");
   assert.deepEqual([refused.status, (await refused.json()).categories], [422, ["advertising"]]);
-  assert.equal(Object.keys(world.repo.files()).filter((path) => path.startsWith("replies/")).length, 2);
+  assert.equal(Object.keys(world.repo.files()).filter((path) => path.startsWith("replies/")).length, 3);
   // 回复的开关关掉时不收
   assert.equal((await post({ ...env, PUBLISH_REPLIES: "off" }, "/submit", { kind: "reply", install_id: "other-install-0002", consent: { agreed: true }, id, text: update })).status, 403);
 });
@@ -755,7 +765,7 @@ test("a market view is published in views/, and a refused one comes back with wh
   const { id, page } = await answer.json();
   assert.equal(page, `${SITE}views/${id}.html`);
   const text = world.repo.files()[`views/${id}.md`];
-  assert.match(text, /\nmarkets: \["BTC"\]\nkeywords: \["bitcoin","range"\]\nposition: "none"\ntopic: "market"\nsource: "user"\nstatus: "self_reported"\n/);
+  assert.match(text, /\nmarkets: \["BTC"\]\nkeywords: \["bitcoin","range"\]\nposition: "none"\ntopic: "market"\nauthor: "[a-z]+-[a-z]+-\d{4}"\nsource: "user"\nstatus: "self_reported"\n/);
   assert.ok(text.includes("between 88,000 and 97,000") && text.includes("## Reasoning"));
   assert.equal(env.DB.db.prepare("SELECT kind FROM entries WHERE id = ?").get(id).kind, "view");
   // 回复没通过时同样带上怎么改

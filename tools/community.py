@@ -195,6 +195,32 @@ def page(title, description, address, content):
     )
 
 
+AUTHORS = "authors"
+
+
+def author_line(meta, team):
+    # 作者一行：有名字的链到作者页；团队写的显示团队；两样都没有的是加名字之前发的，不写
+    if meta.get("author"):
+        name = html.escape(meta["author"])
+        return f"<a href=\"{html.escape(SPEC['site']['base_url'])}{AUTHORS}/{name}.html\">{name}</a>"
+    return html.escape(SPEC["site"]["team_author"]) if team else ""
+
+
+def author_page(name, written, posted):
+    # 一个作者一页：这个名字发过的条目和回复，新的在前
+    site = SPEC["site"]
+    content = f"<h1>{html.escape(name)}</h1>\n<p><strong>{html.escape(site['author_notice'])}</strong></p>"
+    if written:
+        links = "".join(f"<li>{html.escape(entry['updated'])} · {html.escape(path.split('/')[0])} · <a href=\"{html.escape(entry['page'])}\">{html.escape(entry['title'])}</a></li>"
+                        for path, entry in sorted(written, key=lambda item: (item[1]["updated"], item[0]), reverse=True))
+        content += f"\n<h2>Entries ({len(written)})</h2>\n<ul>{links}</ul>"
+    if posted:
+        links = "".join(f"<li>{html.escape(reply['posted'])} · reply to <a href=\"{html.escape(reply['page'])}\">{html.escape(reply['to'])}</a></li>"
+                        for reply in sorted(posted, key=lambda reply: (reply["posted"], reply["id"]), reverse=True))
+        content += f"\n<h2>Replies ({len(posted)})</h2>\n<ul>{links}</ul>"
+    return page(f"{name} · {site['name']}", site["author_notice"], f"{site['base_url']}{AUTHORS}/{name}.html", content)
+
+
 def reply_entry(record, targets):
     # 回复没有自己的页面：索引里给出原文地址，页面地址指到所回复条目页上的那一段
     base, meta = SPEC["site"]["base_url"], record["meta"]
@@ -215,6 +241,9 @@ def entry_page(entry, record, replies):
     body = MARKDOWN.render(record["body"])
     kind_notice = SPEC["records"][kind].get("team_notice" if entry["source"] == "team" else "notice")
     content = f"<h1>{html.escape(title)}</h1>\n"
+    by = author_line(entry, entry["source"] != "user")
+    if by:
+        content += f"<p>By {by}</p>\n"
     if kind_notice:
         content += f"<p><strong>{html.escape(kind_notice)}</strong></p>\n"
     if "general" in entry["product"]:
@@ -227,7 +256,7 @@ def entry_page(entry, record, replies):
         content += f"\n<h2>Replies ({len(replies)})</h2>\n<p><strong>{html.escape(SPEC['records'][REPLIES]['notice'])}</strong></p>"
         for reply in replies:
             text = MARKDOWN.render(reply["sections"]["Reply"])
-            content += f"\n<section id=\"{html.escape(reply['meta']['id'])}\"><h3>{html.escape(reply['meta']['by'])} · {html.escape(reply['meta']['posted'])}</h3>\n{text}</section>"
+            content += f"\n<section id=\"{html.escape(reply['meta']['id'])}\"><h3>{' · '.join(part for part in (author_line(reply['meta'], reply['meta']['by'] == 'team'), html.escape(reply['meta']['by']), html.escape(reply['meta']['posted'])) if part)}</h3>\n{text}</section>"
     return page(f"{title} · {SPEC['site']['name']}", entry["summary"], entry["page"], content)
 
 
@@ -340,10 +369,19 @@ def build(root):
     index["replies_notice"] = SPEC["records"][REPLIES]["notice"]
     index["reply_by"] = SPEC["records"][REPLIES]["by"]
     index[REPLIES] = [reply_entry(post, entries) for post in posts]
+    # 作者：每个名字一页，索引里给出名字、页面地址和各发了多少
+    names = sorted({entry["author"] for entry in entries.values() if "author" in entry} | {reply["author"] for reply in index[REPLIES] if "author" in reply})
+    index["author_notice"] = site["author_notice"]
+    index[AUTHORS] = []
+    for name in names:
+        written = [(path, entry) for path, entry in entries.items() if entry.get("author") == name]
+        posted = [reply for reply in index[REPLIES] if reply.get("author") == name]
+        write(f"{AUTHORS}/{name}.html", author_page(name, written, posted))
+        index[AUTHORS].append({"name": name, "page": f"{site['base_url']}{AUTHORS}/{name}.html", "entries": len(written), REPLIES: len(posted)})
     write("index.json", json.dumps(index, ensure_ascii=False, indent=2) + "\n")
     write("llms.txt", llms_text(issues, experiences, others))
     write("index.html", home_page(issues, experiences, others, by_topic))
-    addresses = [site["base_url"]] + [entry["page"] for entry in entries.values()]
+    addresses = [site["base_url"]] + [entry["page"] for entry in entries.values()] + [author["page"] for author in index[AUTHORS]]
     sitemap = "".join(f"<url><loc>{html.escape(address)}</loc></url>" for address in addresses)
     (out / "sitemap.xml").write_text(f"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">{sitemap}</urlset>\n", encoding="utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {site['base_url']}sitemap.xml\n", encoding="utf-8")

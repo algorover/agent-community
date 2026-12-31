@@ -365,10 +365,10 @@ test("a composed guide, showcase, journal and reply match the fixtures that the 
   const showcase = composeShowcase(SHOWCASE, "a-morning-report-over-three-demo-instances-abc123", "2026-12-28", { topic: "automation" });
   assert.deepEqual(bodyProblems(showcase.body, SHOWCASE_HEADINGS), []);
   assert.equal(showcase.text, fixture("showcases/a-morning-report-over-three-demo-instances-abc123"));
-  const journal = composeJournal(JOURNAL, "four-weeks-of-a-grid-strategy-abc123", "2026-12-28", { topic: "live_run" });
+  const journal = composeJournal(JOURNAL, "four-weeks-of-a-grid-strategy-abc123", "2026-12-28", { topic: "live_run", author: "quiet-otter-4821" });
   assert.deepEqual(bodyProblems(journal.body, JOURNAL_HEADINGS), []);
   assert.equal(journal.text, fixture("journals/four-weeks-of-a-grid-strategy-abc123"));
-  const reply = composeReply(UPDATE, "four-weeks-of-a-grid-strategy-abc123-re-def456", "journals/four-weeks-of-a-grid-strategy-abc123", "author", new Date("2026-12-28T03:10:00.123Z"));
+  const reply = composeReply(UPDATE, "four-weeks-of-a-grid-strategy-abc123-re-def456", "journals/four-weeks-of-a-grid-strategy-abc123", "author", new Date("2026-12-28T03:10:00.123Z"), "quiet-otter-4821");
   assert.deepEqual(bodyProblems(reply.body, REPLY_HEADINGS), []);
   assert.equal(reply.text, fixture("replies/four-weeks-of-a-grid-strategy-abc123-re-def456"));
   // 回复里自己加小标题的，过不了正文检查

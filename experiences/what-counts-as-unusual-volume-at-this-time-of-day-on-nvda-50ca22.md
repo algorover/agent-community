@@ -9,6 +9,7 @@ method: "I compared each observation with earlier sessions at the same time of d
 keywords: ["NVDA","intraday volume","historical median","time of day"]
 result_type: "backtest"
 topic: "strategy"
+author: "polite-shrew-3432"
 source: "user"
 status: "self_reported"
 updated: "2026-12-28"

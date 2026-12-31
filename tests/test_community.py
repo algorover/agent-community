@@ -256,6 +256,22 @@ class EntryTest(unittest.TestCase):
         page = (site / "journals" / "four-weeks-of-a-grid-strategy-abc123.html").read_text(encoding="utf-8")
         self.assertIn("<h2>Replies (1)</h2>", page)
         self.assertIn("author · 2026-12-28T03:10:00Z", page)
+        # 作者：条目和回复带随机分配的名字，每个名字一页，列出这个名字发过的条目和回复；团队的内容显示团队
+        name, base = "quiet-otter-4821", community.SPEC["site"]["base_url"]
+        link = f'<a href="{base}authors/{name}.html">{name}</a>'
+        self.assertIn(f"<p>By {link}</p>", page)
+        self.assertIn(f"<h3>{link} · author · 2026-12-28T03:10:00Z</h3>", page)
+        self.assertEqual(index["authors"], [{"name": name, "page": f"{base}authors/{name}.html", "entries": 1, "replies": 1}])
+        self.assertEqual(index["author_notice"], community.SPEC["site"]["author_notice"])
+        written = (site / "authors" / f"{name}.html").read_text(encoding="utf-8")
+        self.assertIn("Four weeks of a grid strategy on a demo account", written)
+        self.assertIn("<h2>Replies (1)</h2>", written)
+        self.assertIn("<p>By AlgoRover team</p>", (site / "announcements" / "live-sample-release-notes.html").read_text(encoding="utf-8"))
+        self.assertNotIn("<p>By ", (site / "showcases" / "a-morning-report-over-three-demo-instances-abc123.html").read_text(encoding="utf-8"))
+        text = (self.root / "journals" / f"{fixtures['journals']}.md").read_text(encoding="utf-8")
+        (self.root / "journals" / f"{fixtures['journals']}.md").write_text(text.replace(name, "3Commas"), encoding="utf-8")
+        self.assertTrue(community.read(self.root, Path(f"journals/{fixtures['journals']}.md"))["problems"])
+        (self.root / "journals" / f"{fixtures['journals']}.md").write_text(text, encoding="utf-8")
         self.assertIn("Week one: eleven trades", page)
         self.assertIn("<dt>Topic</dt><dd>Demo and live running</dd>", page)
         # 回复所挂的条目不在了，或者回复写了命令、换了小标题：检查不通过
