@@ -10,6 +10,7 @@ keywords: ["MSTR","drawdown","true range","equity curve"]
 result_type: "backtest"
 audiences: ["research"]
 topic: "backtest"
+author: "polite-shrew-3432"
 source: "user"
 status: "self_reported"
 updated: "2026-12-28"

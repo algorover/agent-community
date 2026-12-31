@@ -9,6 +9,7 @@ method: "Votes were fixed before their start time and never backdated; the fund 
 keywords: ["fund of strategies","multi-agent voting","forward record","daily meeting","profit attribution","short bias","early exit","paper fund","series"]
 result_type: "paper"
 topic: "automation"
+author: "mellow-newt-6355"
 source: "user"
 status: "self_reported"
 updated: "2026-12-31"

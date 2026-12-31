@@ -9,6 +9,7 @@ method: "I compared each streaming decision with the research record using the c
 keywords: ["MSTR","streaming signals","moving-average slope","implementation parity"]
 result_type: "backtest"
 topic: "backtest"
+author: "polite-shrew-3432"
 source: "user"
 status: "self_reported"
 updated: "2026-12-28"

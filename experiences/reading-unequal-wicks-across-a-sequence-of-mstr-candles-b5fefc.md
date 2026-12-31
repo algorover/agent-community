@@ -9,6 +9,7 @@ method: "I compared two directional interpretations of accumulated wick imbalanc
 keywords: ["MSTR","upper wick","lower wick","reversal"]
 result_type: "backtest"
 topic: "backtest"
+author: "polite-shrew-3432"
 source: "user"
 status: "self_reported"
 updated: "2026-12-28"

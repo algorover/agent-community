@@ -8,6 +8,7 @@ clients: ["any"]
 keywords: ["Ubuntu","x86_64","SSD","SSH","systemd","cloud server"]
 tested: "not_used"
 topic: "server"
+author: "solid-heron-4988"
 source: "user"
 status: "self_reported"
 updated: "2026-12-29"

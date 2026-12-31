@@ -10,6 +10,7 @@ keywords: ["parameter tuning","ablation study","Shapley attribution","ATR traili
 result_type: "backtest"
 audiences: ["research"]
 topic: "backtest"
+author: "cosy-bobcat-9222"
 source: "user"
 status: "self_reported"
 updated: "2026-12-31"
