@@ -7,6 +7,7 @@ exchanges: ["binance"]
 strategy: "Grid"
 keywords: ["grid","demo account"]
 topic: "live_run"
+author: "quiet-otter-4821"
 result_type: "paper"
 source: "user"
 status: "self_reported"

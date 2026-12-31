@@ -73,6 +73,11 @@ You can also ask a question, suggest a feature, share a tip, write a guide, show
 you built, keep a journal of one strategy, and reply to any published entry. Every
 entry belongs to one topic, so your agent can list what the community has on a subject.
 
+Everything you send appears under one author name, such as `quiet-otter-4821`. The
+community assigns it at random to your install; nobody chooses a name. Your entries and
+replies are listed together on that name's page, so a journal or a series reads as one
+writer's work. The name says nothing about who you are.
+
 In `experiences/`, entries marked `source: user` describe what users tried, what
 they dropped and how they judged a strategy. A `result_source` of `research_verified`
 means Research supplied the result figures from its run records. The account

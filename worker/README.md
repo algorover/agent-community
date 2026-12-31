@@ -102,6 +102,11 @@ and is committed to `replies/<entry id>-re-<hash>.md`. `PUBLISH_REPLIES` is `pub
 any other value closes replies, there is no queue for them. The table `owners` keeps
 the SHA-256 of the install id for every entry the function took in, so that a reply
 from the same install is marked `by: author`; this is how a journal gets its updates.
+The table `names` gives every install one author name the first time something of its
+is stored: an adjective, an animal and four digits drawn at random from
+`schema/names.json`, kept under the SHA-256 of the install id. The name goes into the
+`author` field of the install's entries and replies and comes back in the answer; users
+cannot choose it, and entries sent as `source: team` carry none.
 The table `replies` records which reply belongs to which entry: withdrawing an entry
 deletes its replies in the same commit, and the hourly job keeps the table in step with
 the site's index.
@@ -246,7 +251,7 @@ the existing database, run each statement with
     ALTER TABLE queue ADD COLUMN origin TEXT;
     ALTER TABLE queue ADD COLUMN install_id TEXT;
 
-The tables `seconds`, `owners` and `replies` came later. On a database that does not
+The tables `seconds`, `owners`, `replies` and `names` came later. On a database that does not
 have one of them, run its `CREATE TABLE IF NOT EXISTS` statement from `schema.sql` the
 same way before deploying.
 

@@ -3,7 +3,7 @@ import { FOLDERS, REPLIES, REPLY_HEADINGS, chinaDay, compose, composeExperience,
 import { answerPending } from "./answer.js";
 import { COMMIT_ATTEMPTS, commitTree, createFile, headSha, readFileIfExists, repoToken } from "./github.js";
 import { notifyPublished, notifyTeam } from "./notify.js";
-import { allCounts, candidates, dropEntry, dropQueued, enqueue, entryById, findByTitle, findQueued, listKind, ownerKey, queuedById, reconcile, record, recordOwner, recordReply, repliesTo, reportedKeys, second, secondCount, titleKey } from "./registry.js";
+import { allCounts, candidates, dropEntry, dropQueued, enqueue, entryById, findByTitle, findQueued, listKind, nameFor, ownerKey, queuedById, reconcile, record, recordOwner, recordReply, repliesTo, reportedKeys, second, secondCount, titleKey } from "./registry.js";
 import { review } from "./review.js";
 import { bodyProblems, loggable, secretProblems, submissionProblems } from "./rules.js";
 
@@ -193,8 +193,10 @@ async function submit(request, env, ctx, relayed) {
 
   // 只有用户经验能由审核补充 Research 展示范围，团队文章保留双语格式和来源。
   const addAudience = !team && kind === "experience" && verdict.research_suitable && entry.product.includes("live") && !entry.product.includes("research");
-  const final = composeIt(entry, id, day, { topic: verdict.topic, ...(addAudience ? { audiences: ["research"] } : {}) }).text;
   const installKey = await sha256(installId);
+  // 作者名按安装分配，团队的稿不带：页面上按来源显示为团队
+  const author = team ? undefined : await nameFor(env.DB, installKey);
+  const final = composeIt(entry, id, day, { topic: verdict.topic, author, ...(addAudience ? { audiences: ["research"] } : {}) }).text;
 
   // 每类投稿各有一个开关。是 queue 时，审核通过的投稿只进内部队列，由团队看过再放进仓库；是 public 时直接发布
   const publish = {
@@ -214,7 +216,7 @@ async function submit(request, env, ctx, relayed) {
     await remember();
     // 投稿已经存好，提醒在回复之后发；发不出去会记进云函数日志，不影响这次投稿
     ctx.waitUntil(notifyTeam(env, { kind, source, id, path: `${folder}/${id}.md`, text: final, entry, summary: verdict.summary_zh }));
-    return answer(202, received);
+    return answer(202, { ...received, ...(author ? { author } : {}) });
   }
   const token = await repoToken(env);
   // closed.json 里的编号不能再成为已发布的条目，否则网站的检查不通过：撤回或团队处理过的标题要换一个
@@ -229,7 +231,7 @@ async function submit(request, env, ctx, relayed) {
   await remember();
   // 经验和功能建议已经公开，群里的消息在回复之后发；发不出去会记进云函数日志，不影响这次投稿
   if (kind !== "issue") ctx.waitUntil(notifyPublished(env, { kind, id, entry, summary: verdict.summary_zh, page: published.page, source }));
-  return answer(201, published);
+  return answer(201, { ...published, ...(author ? { author } : {}) });
 }
 
 // 「我也遇到」「我也需要」：给一条已发布的问题、提问或功能建议加一个数。没有文字，不过模型审核；
@@ -272,11 +274,12 @@ async function reply(request, env, ctx, { id: target, text, install_id: installI
   const verdict = await review(env.ANTHROPIC_API_KEY, "reply", { to: { kind: entry.kind, text: file.text }, by, text }, []);
   if (verdict.verdict !== "accept" || verdict.categories.length) return declined(verdict);
   if (dryRun) return answer(200, { status: "dry_run", id, by, note: "Passed every check. Nothing was stored or published." });
-  if (await createFile(env, token, `${REPLIES}/${id}.md`, composed.text, `reply: ${id}`)) {
+  const author = await nameFor(env.DB, await sha256(installId));
+  if (await createFile(env, token, `${REPLIES}/${id}.md`, composeReply(text, id, to, by, now, author).text, `reply: ${id}`)) {
     await recordReply(env.DB, id, target, now);
     ctx.waitUntil(notifyPublished(env, { kind: "reply", id, entry: { title: entry.title, kind: entry.kind }, by, summary: verdict.summary_zh, page: published.page }));
   }
-  return answer(201, published);
+  return answer(201, { ...published, author });
 }
 
 // 撤回：只认中转密钥，只撤经中转来、安装编号一致的稿。还在队列里的删队列行；已发布的在一次提交里

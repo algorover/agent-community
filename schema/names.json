@@ -1,0 +1,18 @@
+{
+  "adjectives": [
+    "amber", "ample", "brisk", "bright", "calm", "candid", "clear", "clever", "cosy", "crisp", "curious", "dapper",
+    "deft", "eager", "early", "even", "fair", "fond", "fresh", "gentle", "glad", "golden", "hardy", "hazel",
+    "humble", "ivory", "jolly", "keen", "kind", "late", "lively", "lucid", "mellow", "merry", "mild", "modest",
+    "neat", "nimble", "noble", "patient", "placid", "plain", "polite", "proud", "quick", "quiet", "rapid", "ready",
+    "rosy", "rustic", "sandy", "silver", "sleek", "snug", "solid", "steady", "sunny", "swift", "tidy", "upbeat",
+    "vivid", "warm", "witty", "zesty"
+  ],
+  "animals": [
+    "badger", "beaver", "bison", "bobcat", "camel", "condor", "crane", "cricket", "dolphin", "donkey", "eagle", "egret",
+    "falcon", "ferret", "finch", "gecko", "gibbon", "heron", "ibex", "iguana", "jackal", "jaguar", "kestrel", "koala",
+    "lark", "lemur", "llama", "lynx", "magpie", "marmot", "marten", "moose", "narwhal", "newt", "ocelot", "orca",
+    "osprey", "otter", "panda", "parrot", "pelican", "penguin", "puffin", "quail", "rabbit", "raven", "robin", "salmon",
+    "seal", "shrew", "sparrow", "stork", "swan", "tapir", "tern", "toucan", "turtle", "walrus", "weasel", "wombat",
+    "wren", "yak", "zebra", "hare"
+  ]
+}

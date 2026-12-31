@@ -1,4 +1,5 @@
 import spec from "../../schema/entries.json" with { type: "json" };
+import names from "../../schema/names.json" with { type: "json" };
 
 // 交给模型查重的候选最多这么多条
 const MAX_CANDIDATES = 30;
@@ -114,6 +115,19 @@ export async function recordOwner(db, id, installKey) {
 
 export async function ownerKey(db, id) {
   return (await db.prepare("SELECT install_key FROM owners WHERE id = ?1").bind(id).first())?.install_key ?? null;
+}
+
+// 作者名：每个安装第一次发布时随机分配一个，之后一直用它。名字从固定词表里抽，用户不能自己起；
+// 表里按安装编号的摘要存，不存编号本身。名字重了或同一个安装同时来两次时，插入被忽略，下一轮再读
+const random = (count) => crypto.getRandomValues(new Uint32Array(1))[0] % count;
+export async function nameFor(db, installKey) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const row = await db.prepare("SELECT name FROM names WHERE install_key = ?1").bind(installKey).first();
+    if (row) return row.name;
+    const name = `${names.adjectives[random(names.adjectives.length)]}-${names.animals[random(names.animals.length)]}-${1000 + random(9000)}`;
+    await db.prepare("INSERT OR IGNORE INTO names (install_key, name) VALUES (?1, ?2)").bind(installKey, name).run();
+  }
+  throw new Error("could not assign an author name");
 }
 
 // 回复登记：哪条回复挂在哪条条目下。条目被撤回时一起删掉它的回复
