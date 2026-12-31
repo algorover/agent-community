@@ -76,9 +76,9 @@ const NAMES = { issue: "问题", experience: "经验", tip: "使用建议", ques
 const TEAM_NOTE = { ...KINDS.experience, subject: "团队的自动任务投了一篇策略介绍", label: "团队策略介绍" };
 
 // 发到飞书群的提醒：上半段给人看，下半段可以整段贴给维护人员本机的 AI
-export function teamMessage({ kind, source = "user", id, path, text, entry, summary, waiting }) {
+export function teamMessage({ kind, source = "user", id, path, text, entry, summary, waiting, author }) {
   const { subject, label, steps: stepsFor, facts: more } = source === "team" ? TEAM_NOTE : KINDS[kind];
-  const facts = [`标题：${entry.title}`, `产品和版本：${entry.product.join("、")}，${entry.versions}`, ...more(entry)];
+  const facts = [...(author ? [`作者：${author}`] : []), `标题：${entry.title}`, `产品和版本：${entry.product.join("、")}，${entry.versions}`, ...more(entry)];
   const steps = stepsFor(id, path);
   return `【agent社区】${subject}，等团队处理（内部队列里共 ${waiting} 条）
 
@@ -97,14 +97,16 @@ ${text}</entry>`;
 }
 
 // 经验分享过审后直接公开时发的短消息：只告诉群里有人分享了什么，不需要谁处理
-export function publishedMessage({ kind = "experience", id, entry, summary, page, source = "user", by }) {
+export function publishedMessage({ kind = "experience", id, entry, summary, page, source = "user", by, author }) {
+  // 作者名一行：团队的稿没有名字，不写
+  const who = author ? `作者：${author}\n` : "";
   // 通用用户（产品填 general）的提问，团队不答，只告诉群里有这么一条
   if (kind === "question" && entry.product.includes("general")) {
     return `【agent社区】有通用用户提了一个问题，已公开，由其他用户在回复里答，团队不用答
 
 ${summary}
 
-标题：${entry.title}
+${who}标题：${entry.title}
 ${page}`;
   }
   // 功能建议和提问公开之后还等团队答复，消息后面带上给维护人员本机 AI 的步骤
@@ -114,7 +116,7 @@ ${page}`;
 
 ${summary}
 
-标题：${entry.title}
+${who}标题：${entry.title}
 产品和版本：${entry.product.join("、")}，${entry.versions}
 客户端：${entry.clients.join("、")}
 ${page}
@@ -129,7 +131,7 @@ ${(question ? questionAnswerSteps : answerSteps)(id)}`;
 
 ${summary}
 
-所回复的条目：${entry.title}
+${who}所回复的条目：${entry.title}
 ${page}`;
   }
   const subject = source === "team" ? "团队的自动任务投了一篇策略介绍" : PUBLISHED[kind];
@@ -137,7 +139,7 @@ ${page}`;
 
 ${summary}
 
-标题：${entry.title}
+${who}标题：${entry.title}
 ${page}`;
 }
 

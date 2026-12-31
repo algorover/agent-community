@@ -215,7 +215,7 @@ async function submit(request, env, ctx, relayed) {
     if (!team) await recordOwner(env.DB, id, installKey);
     await remember();
     // 投稿已经存好，提醒在回复之后发；发不出去会记进云函数日志，不影响这次投稿
-    ctx.waitUntil(notifyTeam(env, { kind, source, id, path: `${folder}/${id}.md`, text: final, entry, summary: verdict.summary_zh }));
+    ctx.waitUntil(notifyTeam(env, { kind, source, id, path: `${folder}/${id}.md`, text: final, entry, summary: verdict.summary_zh, author }));
     return answer(202, { ...received, ...(author ? { author } : {}) });
   }
   const token = await repoToken(env);
@@ -230,7 +230,7 @@ async function submit(request, env, ctx, relayed) {
   if (!team) await recordOwner(env.DB, id, installKey);
   await remember();
   // 经验和功能建议已经公开，群里的消息在回复之后发；发不出去会记进云函数日志，不影响这次投稿
-  if (kind !== "issue") ctx.waitUntil(notifyPublished(env, { kind, id, entry, summary: verdict.summary_zh, page: published.page, source }));
+  if (kind !== "issue") ctx.waitUntil(notifyPublished(env, { kind, id, entry, summary: verdict.summary_zh, page: published.page, source, author }));
   return answer(201, { ...published, ...(author ? { author } : {}) });
 }
 
@@ -277,7 +277,7 @@ async function reply(request, env, ctx, { id: target, text, install_id: installI
   const author = await nameFor(env.DB, await sha256(installId));
   if (await createFile(env, token, `${REPLIES}/${id}.md`, composeReply(text, id, to, by, now, author).text, `reply: ${id}`)) {
     await recordReply(env.DB, id, target, now);
-    ctx.waitUntil(notifyPublished(env, { kind: "reply", id, entry: { title: entry.title, kind: entry.kind }, by, summary: verdict.summary_zh, page: published.page }));
+    ctx.waitUntil(notifyPublished(env, { kind: "reply", id, entry: { title: entry.title, kind: entry.kind }, by, author, summary: verdict.summary_zh, page: published.page }));
   }
   return answer(201, { ...published, author });
 }

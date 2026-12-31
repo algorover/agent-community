@@ -421,6 +421,12 @@ test("the messages for a guide, a showcase, a journal and a reply say what was s
   assert.ok(update.includes("作者更新了自己的运行记录，已公开") && update.includes(JOURNAL.title) && update.includes("#x-abc123-re-def456"));
   const other = publishedMessage({ kind: "reply", id: "y", entry: { title: "A question", kind: "question" }, by: "user", summary: "s", page });
   assert.ok(other.includes("有用户回复了一条提问，已公开"));
+  // 有作者名时消息里多一行，团队的稿没有名字就不写
+  assert.ok(!update.includes("作者：") && !other.includes("作者："));
+  const named = { author: "quiet-otter-4821", summary: "s", page };
+  assert.ok(publishedMessage({ ...named, kind: "reply", id: "y", entry: { title: "A question", kind: "question" }, by: "user" }).includes("\n作者：quiet-otter-4821\n所回复的条目：A question\n"));
+  assert.ok(publishedMessage({ ...named, kind: "journal", id: "x-abc123", entry: JOURNAL }).includes("\n作者：quiet-otter-4821\n标题："));
+  assert.ok(teamMessage({ kind: "journal", id: "x-abc123", path: "journals/x-abc123.md", text: "x\n", entry: JOURNAL, summary: "s", waiting: 1, author: "quiet-otter-4821" }).includes("\n作者：quiet-otter-4821\n标题："));
 });
 
 test("an answer to a question replaces only the Answer section, and one with a command is not published", () => {
